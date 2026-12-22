@@ -1,0 +1,242 @@
+/** Data model shared by the build script output (src/generated/core.json) and the engine. */
+
+export type CmpOp = '>=' | '>' | '<=' | '<' | '==' | '!=';
+export type StatName = '权势' | '善名' | '恶名' | '侠名' | '灵视' | '金币';
+export type SultanType = '纵欲' | '奢靡' | '征服' | '杀戮';
+export type SultanRank = '金' | '银' | '铜' | '石';
+export type Difficulty = 'easy' | 'normal' | 'hard';
+export type Legitimacy = '金征服' | '弑君的计划' | '革命的计划' | '誓言之证' | '火龙头颅';
+
+/** Condition expression (see docs/data-model.md). */
+export type Cond =
+  | { all: Cond[]; label?: string }
+  | { any: Cond[]; label?: string }
+  | { not: Cond }
+  | { count: { of: Cond[]; op: CmpOp; value: number } }
+  | { ms: string }
+  | { fact: string }
+  | { char: string; is: 'alive' | 'dead' | 'follower' | 'notFollower' }
+  | { char: string; tag: string }
+  | { item: string; rank?: SultanRank }
+  | { stat: StatName; op: CmpOp; value: number }
+  | { sum: StatName[]; op: CmpOp; value: number }
+  | { shop: string }
+  | { day: { op: CmpOp; value: number } }
+  | { sultanCard: { type: SultanType | '任意'; rank: SultanRank | '任意' } }
+  | { cardsLeft: { op: CmpOp; value: number } }
+  | { difficulty: Difficulty };
+
+export interface Milestone {
+  id: string;
+  route: string;
+  title: string;
+  how: string;
+  requires: Cond | null;
+  closedBy: Cond | null;
+  window: string | null;
+  rites: number[];
+  wiki: string;
+  /**
+   * what ticking this step implies: `fact:<id>`, `item:<name>`, `ms:<id>`, `char:<name>=follower|dead`,
+   * `tag:<name>=<tag>`, `legit:<Legitimacy>` (the legitimacy handed in at 于黎明前)
+   */
+  grants: string[];
+  risk: string | null;
+  /** optional steps are shown in guides but never block anything */
+  optional?: boolean;
+}
+
+export interface FactDef {
+  id: string;
+  label: string;
+  desc?: string;
+  wiki?: string;
+  route: string;
+}
+
+export interface Requirement {
+  label: string;
+  kind: 'state' | 'plan';
+  cond: Cond | null;
+}
+
+export interface AvoidRule {
+  label: string;
+  cond: Cond | null;
+}
+
+export interface EndingVariant {
+  label: string | null;
+  how: string;
+  requires: Requirement[];
+  avoid: AvoidRule[];
+  steps: string[];
+  tips: string[];
+  /** wiki pages this variant was written from (besides the ending's own page) */
+  sources: string[];
+  /** set for endings decided in 果实: lets the UI open the calculator pre-filled */
+  fruit?: { legit: Legitimacy[]; sultan: string; vizier: string; lean: Lean | null };
+}
+
+export type Tier = '大胜' | '小胜' | '失败' | '其他';
+
+export interface Ending {
+  name: string;
+  tier: Tier;
+  group: string;
+  route: string;
+  /** game-internal ending numbers as listed on the wiki */
+  ids: number[];
+  /** the wiki's own wording of the conditions, one entry per 结局差分 */
+  wikiCond: { label: string | null; cond: string }[];
+  variants: EndingVariant[];
+}
+
+export interface Hazard {
+  id: string;
+  route: string;
+  title: string;
+  trigger: string;
+  deadline?: string;
+  consequence: string;
+  fix: string;
+  wiki?: string;
+  /** when present the hazard is highlighted only while this holds */
+  when?: Cond | null;
+  /** endings this hazard leads to */
+  endings?: string[];
+}
+
+export interface RouteInfo {
+  id: string;
+  title: string;
+  summary: string;
+  sources: string[];
+  notes: string[];
+}
+
+export interface EndingGroup {
+  id: string;
+  title: string;
+  blurb: string;
+  /** shop item that gates the whole group, if any */
+  gate?: string;
+}
+
+export interface ShopItem {
+  name: string;
+  kind: string;
+  target: string;
+  price: number | null;
+  note: string;
+  /** true when it changes what is reachable in a run */
+  relevant: boolean;
+  /** why it matters (empty for cosmetic / stat items) */
+  why: string;
+}
+
+export type Lean = '传统' | '平衡' | '改革';
+
+export interface LadderOption {
+  action: 'promote' | 'execute';
+  when: string;
+  title: string;
+  reform: number;
+  tradition: number;
+  effect: string;
+  ending?: string;
+}
+
+export interface LadderChar {
+  name: string;
+  options: LadderOption[];
+  unusable?: boolean;
+}
+
+export interface LeanItem {
+  name: string;
+  reform: number;
+  tradition: number;
+}
+
+export interface FruitRule {
+  legit: Legitimacy[];
+  sultan: string;
+  /** a character name, '主角', '*' (anyone) or '其他' (anyone not named by a more specific rule) */
+  vizier: string;
+  lean: Lean | '*';
+  when?: Cond[];
+  /** characters that must be promoted in 阶梯 */
+  promote?: string[];
+  ending: string;
+  variant?: string;
+  note?: string;
+}
+
+export interface FruitData {
+  legitimacies: Legitimacy[];
+  legitimacySource: Record<Legitimacy, Cond>;
+  sultans: { id: string; legit: Legitimacy[]; cond?: Cond | null; note?: string }[];
+  viziers: { id: string; cond?: Cond | null; note?: string; onlyLegit?: Legitimacy[] }[];
+  intrinsic: LeanItem[];
+  fears: (LeanItem & { forceBalance?: boolean; item: string })[];
+  faiths: (LeanItem & { item: string; note?: string })[];
+  statRules: { cond: string; title: string; reform: number; tradition: number; test: Cond }[];
+  rules: FruitRule[];
+}
+
+export interface SultanSolutions {
+  [type: string]: { intro: string; ranks: Record<string, string[]> };
+}
+
+export interface CoreData {
+  meta: { source: string; latestRevision: string; builtAt: string; counts: Record<string, number> };
+  routes: RouteInfo[];
+  groups: EndingGroup[];
+  milestones: Record<string, Milestone>;
+  facts: Record<string, FactDef>;
+  endings: Ending[];
+  hazards: Hazard[];
+  /** characters / items / tags that some condition depends on (drives the state editor) */
+  chars: { name: string; tags: string[]; routes: string[]; base: string[] }[];
+  items: { name: string; routes: string[] }[];
+  shop: ShopItem[];
+  /** what owning a fate-shop item implies at the start of a run (same syntax as Milestone.grants) */
+  shopGrants: Record<string, string[]>;
+  ladder: { stats: unknown[]; chars: LadderChar[]; tables: Record<string, LeanItem[]> };
+  fruit: FruitData;
+  /** 神与人: which side each character adds to, per divine legitimacy ('人' = 人性, '神' = 神性) */
+  godhood: { legitimacies: string[]; chars: { name: string; v: string[] }[] };
+  sultan: { solutions: SultanSolutions; ranks: SultanRank[]; types: SultanType[] };
+}
+
+/* ------------------------------------------------------------------ player state */
+
+export type CharStatus = 'unknown' | 'follower' | 'dead';
+
+export interface DeckState {
+  /** unbroken cards still in the box or in hand, per type and rank */
+  left: Record<SultanType, Record<SultanRank, number>>;
+  /** the card currently drawn (must be broken before its deadline) */
+  hand: { type: SultanType; rank: SultanRank; drawnDay: number | null }[];
+}
+
+export interface GameState {
+  version: 1;
+  name: string;
+  difficulty: Difficulty;
+  day: number | null;
+  stats: Record<StatName, number>;
+  /** fate-shop items: true = active this run, false = not active, missing = not answered yet */
+  shop: Record<string, boolean>;
+  shopConfirmed: boolean;
+  deck: DeckState | null;
+  chars: Record<string, { status: CharStatus; tags: string[] }>;
+  items: Record<string, boolean>;
+  ms: Record<string, boolean>;
+  facts: Record<string, boolean>;
+  legitimacy: Legitimacy | null;
+  /** endings the player is aiming for (shown on the dashboard) */
+  pinned: string[];
+  updatedAt: number;
+}
