@@ -7,3 +7,7 @@ __pycache__/
 *.pyc
 .vite/
 coverage/
+
+# built by `npm run data`
+src/generated/
+public/data/

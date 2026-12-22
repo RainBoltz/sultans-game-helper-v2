@@ -4,11 +4,14 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "data": "vite-node scripts/build-data.ts",
+    "dev": "npm run data && vite",
+    "build": "npm run data && tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "test": "npm run data && vitest run",
+    "typecheck": "tsc --noEmit",
+    "wiki:fetch": "python3 scripts/wiki/fetch.py",
+    "wiki:parse": "python3 -I scripts/wiki/build_generated.py"
   },
   "dependencies": {
     "react": "^18.3.1",

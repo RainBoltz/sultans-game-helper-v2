@@ -26,11 +26,6 @@ export type Cond =
   | { cardsLeft: { op: CmpOp; value: number } }
   | { difficulty: Difficulty };
 
-export interface Evidence {
-  page: string;
-  quote: string;
-}
-
 export interface Milestone {
   id: string;
   route: string;
@@ -41,9 +36,14 @@ export interface Milestone {
   window: string | null;
   rites: number[];
   wiki: string;
+  /**
+   * what ticking this step implies: `fact:<id>`, `item:<name>`, `ms:<id>`, `char:<name>=follower|dead`,
+   * `tag:<name>=<tag>`, `legit:<Legitimacy>` (the legitimacy handed in at 于黎明前)
+   */
   grants: string[];
   risk: string | null;
-  evidence: Evidence[];
+  /** optional steps are shown in guides but never block anything */
+  optional?: boolean;
 }
 
 export interface FactDef {
@@ -72,7 +72,8 @@ export interface EndingVariant {
   avoid: AvoidRule[];
   steps: string[];
   tips: string[];
-  evidence: Evidence[];
+  /** wiki pages this variant was written from (besides the ending's own page) */
+  sources: string[];
   /** set for endings decided in 果实: lets the UI open the calculator pre-filled */
   fruit?: { legit: Legitimacy[]; sultan: string; vizier: string; lean: Lean | null };
 }
@@ -102,7 +103,8 @@ export interface Hazard {
   wiki?: string;
   /** when present the hazard is highlighted only while this holds */
   when?: Cond | null;
-  evidence?: Evidence[];
+  /** endings this hazard leads to */
+  endings?: string[];
 }
 
 export interface RouteInfo {
@@ -193,11 +195,16 @@ export interface CoreData {
   facts: Record<string, FactDef>;
   endings: Ending[];
   hazards: Hazard[];
-  chars: { name: string; tags: string[]; routes: string[] }[];
+  /** characters / items / tags that some condition depends on (drives the state editor) */
+  chars: { name: string; tags: string[]; routes: string[]; base: string[] }[];
   items: { name: string; routes: string[] }[];
   shop: ShopItem[];
+  /** what owning a fate-shop item implies at the start of a run (same syntax as Milestone.grants) */
+  shopGrants: Record<string, string[]>;
   ladder: { stats: unknown[]; chars: LadderChar[]; tables: Record<string, LeanItem[]> };
   fruit: FruitData;
+  /** 神与人: which side each character adds to, per divine legitimacy ('人' = 人性, '神' = 神性) */
+  godhood: { legitimacies: string[]; chars: { name: string; v: string[] }[] };
   sultan: { solutions: SultanSolutions; ranks: SultanRank[]; types: SultanType[] };
 }
 

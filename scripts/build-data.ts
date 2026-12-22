@@ -1,0 +1,469 @@
+/**
+ * Merges the hand-written route files (data/routes, data/curated) with the parser output
+ * (data/generated) into what the site ships:
+ *
+ *   src/generated/core.json   everything the engine needs (bundled)
+ *   src/generated/s2t.json    Simplified → Traditional table covering exactly the shipped text
+ *   public/data/rites.json    encyclopedia of rites / events (lazy-loaded)
+ *   public/data/cards.json    card database (lazy-loaded)
+ *
+ * Run with `npm run data`.  Fails loudly when a route file references something that does not exist.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as OpenCC from 'opencc-js';
+import { fruit } from '../data/curated/fruit';
+import { groups } from '../data/curated/groups';
+import type { EndingDef, RouteFile, VariantDef } from '../data/dsl';
+import { all, any, alive, legit, M, need, plan, avoid } from '../data/dsl';
+import cards from '../data/routes/cards';
+import dragon from '../data/routes/dragon';
+import dragoneye from '../data/routes/dragoneye';
+import escape from '../data/routes/escape';
+import gods from '../data/routes/gods';
+import misc from '../data/routes/misc';
+import rebellion from '../data/routes/rebellion';
+import { describe, leaves } from '../src/engine/describe';
+import { leanRange } from '../src/engine/fruit';
+import type { Cond, CoreData, Ending, EndingVariant, FruitRule, Hazard, Milestone, Requirement, Tier } from '../src/engine/types';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const GEN = path.join(ROOT, 'data/generated');
+const read = <T>(name: string): T => JSON.parse(fs.readFileSync(path.join(GEN, name), 'utf8')) as T;
+
+interface GenEnding {
+  name: string;
+  tier: Tier;
+  ids: number[];
+  variants: { label: string | null; cond: string }[];
+}
+interface GenRite {
+  id: number | string | null;
+  key: string;
+  title: string;
+  page: string;
+  kind: string;
+  [k: string]: unknown;
+}
+interface GenCard {
+  id: number;
+  name: string;
+  type: string;
+  rare?: number;
+  title?: string;
+  tags?: Record<string, number>;
+}
+
+const genEndings = read<GenEnding[]>('endings.json');
+const genRites = read<GenRite[]>('rites.json');
+const genCards = read<GenCard[]>('cards.json');
+const genLadder = read<CoreData['ladder']>('ladder.json');
+const genShop = read<{ name: string; kind: string; target: string; price: number | null; note: string }[]>('shop.json');
+const genSolutions = read<CoreData['sultan']['solutions']>('sultan_solutions.json');
+const genMeta = read<{ source: string; latestRevision: string; counts: Record<string, number> }>('meta.json');
+const genGodhood = read<CoreData['godhood']>('godhood.json');
+const redirects = read<Record<string, string>>('redirects.json');
+const wikiTitles = new Set(read<string[]>('titles.json'));
+const pageExists = (title: string) => wikiTitles.has(title) || title in redirects;
+
+const files: RouteFile[] = [rebellion, dragon, escape, cards, gods, dragoneye, misc];
+const problems: string[] = [];
+const warn: string[] = [];
+
+/* ------------------------------------------------------------------ milestones, facts, hazards */
+
+const milestones: Record<string, Milestone> = {};
+const facts: CoreData['facts'] = {};
+const hazards: Hazard[] = [];
+for (const f of files) {
+  for (const m of f.milestones) {
+    if (milestones[m.id]) problems.push(`duplicate milestone ${m.id}`);
+    milestones[m.id] = {
+      id: m.id,
+      route: f.route.id,
+      title: m.title,
+      how: m.how,
+      requires: m.requires ?? null,
+      closedBy: m.closedBy ?? null,
+      window: m.window ?? null,
+      rites: m.rites ?? [],
+      wiki: m.wiki ?? f.route.sources[0],
+      grants: m.grants ?? [],
+      risk: m.risk ?? null,
+      ...(m.optional ? { optional: true } : {}),
+    };
+  }
+  for (const x of f.facts ?? []) facts[x.id] = { ...x, route: f.route.id };
+  for (const h of f.hazards ?? []) hazards.push({ ...h, route: f.route.id });
+}
+const names = { milestones, facts };
+
+/* ------------------------------------------------------------------ endings */
+
+function toRequirement(r: Cond | Requirement): Requirement {
+  if ('kind' in r && 'label' in r && 'cond' in r) return r as Requirement;
+  return { label: describe(r as Cond, names), kind: 'state', cond: r as Cond };
+}
+
+function toVariant(v: VariantDef): EndingVariant {
+  return {
+    label: v.label ?? null,
+    how: v.how,
+    requires: (v.requires ?? []).map(toRequirement),
+    avoid: v.avoid ?? [],
+    steps: v.steps ?? [],
+    tips: v.tips ?? [],
+    sources: v.sources ?? [],
+    ...(v.fruit ? { fruit: v.fruit } : {}),
+  };
+}
+
+const REBEL_CHAIN = ['造反.于黎明前', '造反.集结部队', '造反.誓师', '造反.攻城', '造反.击败苏丹', '造反.帷幕之后', '造反.阶梯', '造反.果实'];
+const DRAGON_CHAIN = [
+  '屠龙.阿迪莱留队',
+  '屠龙.酒与肉',
+  '屠龙.与龙相关的会面',
+  '屠龙.双人线',
+  '屠龙.屠龙之书',
+  '屠龙.梦中的考验',
+  '屠龙.双人准备',
+  '屠龙.屠龙的勇行',
+  '屠龙.致命一击',
+  '屠龙.龙头的归属',
+  '屠龙.试刃之锋',
+  '造反.帷幕之后',
+  '造反.阶梯',
+  '造反.果实',
+];
+const LEGIT_MS: Record<string, string> = {
+  金征服: '造反.正当性·金征服',
+  弑君的计划: '造反.正当性·弑君的计划',
+  革命的计划: '造反.正当性·革命的计划',
+  誓言之证: '造反.正当性·誓言之证',
+};
+const GROUP_OF: Record<string, string> = { 金征服: 'rebel-conquest', 弑君的计划: 'rebel-conquest', 革命的计划: 'rebel-revolution', 誓言之证: 'rebel-oath', 火龙头颅: 'dragon' };
+const display = (who: string) => (who === '流浪剑客' ? '希尔希纳（流浪剑客）' : who);
+
+function ruleVariant(rule: FruitRule): VariantDef {
+  const dragonHead = rule.legit.includes('火龙头颅');
+  const legitCond = rule.legit.length > 1 ? any(...rule.legit.map(legit)) : legit(rule.legit[0]);
+  const vizierText = rule.vizier === '*' ? '任意宰相' : rule.vizier === '其他' ? '其他角色任宰相' : `${display(rule.vizier)}任宰相`;
+  const requires: (Cond | Requirement)[] = [need(`正当性：${rule.legit.join(' 或 ')}`, legitCond)];
+  requires.push(need('打倒苏丹，完成「帷幕之后」', dragonHead ? all(M('屠龙.试刃之锋'), M('造反.帷幕之后')) : M('造反.帷幕之后')));
+  for (const who of [rule.sultan, rule.vizier]) {
+    if (who === '主角' || who === '*' || who === '其他') continue;
+    requires.push(alive(who));
+  }
+  for (const c of rule.when ?? []) requires.push(c);
+  for (const p of rule.promote ?? []) requires.push(plan(`阶梯：晋升${display(p)}`));
+  requires.push(plan(`果实：${display(rule.sultan)}任苏丹，${vizierText}`));
+  if (rule.lean !== '*') requires.push(plan(`阶梯＋果实的倾向落在「${rule.lean}」（${leanRange(rule.lean)}）`));
+  const avoids = [];
+  if (rule.sultan === '主角') avoids.push(avoid('信仰位不要放入百科全书目录（会改走「尽在书中」）'));
+  if (dragonHead) avoids.push(avoid('龙的最期选了「与龙进行交易」', M('屠龙.与龙交易')));
+  const tips: string[] = [];
+  if (rule.note) tips.push(rule.note);
+  if (rule.vizier === '其他') tips.push('「其他角色」指奈费勒、梅姬、芮尔、阿里木以外的追随者。');
+  if (dragonHead) tips.push('火龙头颅作正当性时只有主角能当苏丹，宰相只能是哲巴尔／阿迪莱／奈费勒／阿卜德／屠龙第四人。');
+  const legitSteps = rule.legit.length === 1 && LEGIT_MS[rule.legit[0]] ? [LEGIT_MS[rule.legit[0]]] : [];
+  return {
+    label: `${rule.legit.join('／')}｜${display(rule.sultan)}苏丹＋${rule.vizier === '*' ? '任意宰相' : rule.vizier === '其他' ? '其他宰相' : display(rule.vizier) + '宰相'}`,
+    how: `以${rule.legit.join('或')}为正当性造反成功；在「果实」让${display(rule.sultan)}任苏丹、${vizierText}，并使改革与传统的差值落在「${rule.lean}」。`,
+    requires,
+    avoid: avoids,
+    steps: dragonHead ? DRAGON_CHAIN : [...legitSteps, ...REBEL_CHAIN],
+    tips,
+    sources: ['果实', '阶梯', '结局路线'],
+    fruit: { legit: rule.legit, sultan: rule.sultan, vizier: rule.vizier, lean: rule.lean === '*' ? null : rule.lean },
+  };
+}
+
+const authored = new Map<string, EndingDef>();
+for (const f of files) for (const e of f.endings) {
+  if (authored.has(e.name)) problems.push(`ending authored twice: ${e.name}`);
+  authored.set(e.name, e);
+}
+const routeOfEnding = new Map<string, string>();
+for (const f of files) for (const e of f.endings) routeOfEnding.set(e.name, f.route.id);
+for (const rule of fruit.rules) {
+  const def = authored.get(rule.ending) ?? { name: rule.ending, group: GROUP_OF[rule.legit[0]], variants: [] };
+  def.variants.push(ruleVariant(rule));
+  authored.set(rule.ending, def);
+  if (!routeOfEnding.has(rule.ending)) routeOfEnding.set(rule.ending, rule.legit.includes('火龙头颅') ? '屠龙' : '造反');
+}
+
+const endings: Ending[] = [];
+for (const g of genEndings) {
+  const def = authored.get(g.name);
+  if (!def) warn.push(`no authored data for ending ${g.name}`);
+  endings.push({
+    name: g.name,
+    tier: g.tier,
+    group: def?.group ?? 'fail',
+    route: routeOfEnding.get(g.name) ?? '其他',
+    ids: g.ids,
+    wikiCond: g.variants,
+    variants: (def?.variants ?? []).map(toVariant),
+  });
+}
+for (const name of authored.keys()) if (!genEndings.some((g) => g.name === name)) problems.push(`authored ending not on the wiki: ${name}`);
+
+/* ------------------------------------------------------------------ validation + reference collection */
+
+const charNames = new Set(genCards.filter((c) => c.type === 'char').map((c) => c.name));
+const itemNames = new Set(genCards.filter((c) => c.type !== 'char').map((c) => c.name));
+const riteIds = new Set(genRites.map((r) => String(r.id)));
+const shopNames = new Set(genShop.map((s) => s.name));
+const groupIds = new Set(groups.map((g) => g.id));
+const endingNames = new Set(genEndings.map((e) => e.name));
+/** things the player ticks that are not literal cards */
+const PSEUDO_ITEMS = new Set(['正神的面容（3 级以上）', '密神的面容（3 级以上）', '亘誓戒（革命）', '亘誓戒（星神）', '金血之证']);
+const PSEUDO_CHARS = new Set(['主角', '屠龙第四人', '其他追随者']);
+
+const charRefs = new Map<string, { tags: Set<string>; routes: Set<string> }>();
+const itemRefs = new Map<string, Set<string>>();
+const shopRefs = new Set<string>();
+
+function check(c: Cond | null | undefined, where: string, route: string) {
+  for (const leaf of leaves(c)) {
+    if ('ms' in leaf && !milestones[leaf.ms]) problems.push(`${where}: unknown milestone ${leaf.ms}`);
+    if ('fact' in leaf && !facts[leaf.fact] && !/^正当性=/.test(leaf.fact)) problems.push(`${where}: unknown fact ${leaf.fact}`);
+    if ('char' in leaf) {
+      if (!charNames.has(leaf.char) && !PSEUDO_CHARS.has(leaf.char)) problems.push(`${where}: unknown character ${leaf.char}`);
+      const ref = charRefs.get(leaf.char) ?? { tags: new Set<string>(), routes: new Set<string>() };
+      if ('tag' in leaf) ref.tags.add(leaf.tag);
+      ref.routes.add(route);
+      charRefs.set(leaf.char, ref);
+    }
+    if ('item' in leaf) {
+      if (!itemNames.has(leaf.item) && !PSEUDO_ITEMS.has(leaf.item)) problems.push(`${where}: unknown item ${leaf.item}`);
+      const set = itemRefs.get(leaf.item) ?? new Set<string>();
+      set.add(route);
+      itemRefs.set(leaf.item, set);
+    }
+    if ('shop' in leaf) {
+      if (!shopNames.has(leaf.shop)) problems.push(`${where}: unknown shop item ${leaf.shop}`);
+      shopRefs.add(leaf.shop);
+    }
+  }
+}
+
+for (const m of Object.values(milestones)) {
+  check(m.requires, `milestone ${m.id}`, m.route);
+  check(m.closedBy, `milestone ${m.id}`, m.route);
+  for (const r of m.rites) if (!riteIds.has(String(r))) problems.push(`milestone ${m.id}: unknown rite ${r}`);
+  for (const g of m.grants) {
+    const [kind, rest] = [g.slice(0, g.indexOf(':')), g.slice(g.indexOf(':') + 1)];
+    if (!['fact', 'item', 'ms', 'char', 'tag', 'legit'].includes(kind)) problems.push(`milestone ${m.id}: bad grant ${g}`);
+    if (kind === 'fact' && !facts[rest]) problems.push(`milestone ${m.id}: grants unknown fact ${rest}`);
+    if (kind === 'ms' && !milestones[rest]) problems.push(`milestone ${m.id}: grants unknown milestone ${rest}`);
+    if (kind === 'item') {
+      if (!itemNames.has(rest) && !PSEUDO_ITEMS.has(rest)) problems.push(`milestone ${m.id}: grants unknown item ${rest}`);
+      const set = itemRefs.get(rest) ?? new Set<string>();
+      set.add(m.route);
+      itemRefs.set(rest, set);
+    }
+    if (kind === 'tag' || kind === 'char') {
+      const [who, what] = rest.split('=');
+      if (!charNames.has(who) && !PSEUDO_CHARS.has(who)) problems.push(`milestone ${m.id}: grants for unknown character ${who}`);
+      const ref = charRefs.get(who) ?? { tags: new Set<string>(), routes: new Set<string>() };
+      if (kind === 'tag') ref.tags.add(what);
+      ref.routes.add(m.route);
+      charRefs.set(who, ref);
+    }
+    if (kind === 'legit' && !fruit.legitimacies.includes(rest as never)) problems.push(`milestone ${m.id}: bad legitimacy ${rest}`);
+  }
+  if (m.wiki && !pageExists(m.wiki)) problems.push(`milestone ${m.id}: wiki page not found: ${m.wiki}`);
+}
+for (const f of files) {
+  for (const s of f.route.sources) if (!pageExists(s)) problems.push(`route ${f.route.id}: wiki page not found: ${s}`);
+  for (const h of f.hazards ?? []) if (h.wiki && !pageExists(h.wiki)) problems.push(`hazard ${h.id}: wiki page not found: ${h.wiki}`);
+  for (const x of f.facts ?? []) if (x.wiki && !pageExists(x.wiki)) problems.push(`fact ${x.id}: wiki page not found: ${x.wiki}`);
+}
+for (const e of endings) {
+  if (!groupIds.has(e.group)) problems.push(`ending ${e.name}: unknown group ${e.group}`);
+  e.variants.forEach((v, i) => {
+    const where = `ending ${e.name}#${i}`;
+    for (const r of v.requires) check(r.cond, where, e.route);
+    for (const a of v.avoid) check(a.cond, where, e.route);
+    for (const s of v.steps) if (!milestones[s]) problems.push(`${where}: unknown step ${s}`);
+    for (const s of v.sources) if (!pageExists(s)) problems.push(`${where}: wiki page not found: ${s}`);
+  });
+}
+for (const h of hazards) {
+  check(h.when, `hazard ${h.id}`, h.route);
+  for (const n of h.endings ?? []) if (!endingNames.has(n)) problems.push(`hazard ${h.id}: unknown ending ${n}`);
+}
+for (const l of fruit.legitimacies) check(fruit.legitimacySource[l], `legitimacy ${l}`, '造反');
+for (const s of fruit.sultans) check(s.cond, `sultan ${s.id}`, '造反');
+for (const v of fruit.viziers) check(v.cond, `vizier ${v.id}`, '造反');
+for (const r of fruit.rules) {
+  if (!endingNames.has(r.ending)) problems.push(`fruit rule: unknown ending ${r.ending}`);
+  for (const c of r.when ?? []) check(c, `fruit rule ${r.ending}`, '造反');
+}
+for (const f of fruit.fears) if (!itemNames.has(f.item) && !PSEUDO_ITEMS.has(f.item)) warn.push(`fear item not a card: ${f.item}`);
+for (const f of fruit.faiths) if (!itemNames.has(f.item)) warn.push(`faith item not a card: ${f.item}`);
+
+
+/* ------------------------------------------------------------------ shop */
+
+const shopGrants: Record<string, string[]> = {};
+for (const s of genShop) {
+  if (s.kind !== '获得') continue;
+  if (charNames.has(s.target) && charRefs.has(s.target)) shopGrants[s.name] = [`char:${s.target}=follower`];
+  else if (itemRefs.has(s.target)) shopGrants[s.name] = [`item:${s.target}`];
+}
+const EXTRA_CARDS = ['岩石苏丹卡+', '青铜苏丹卡+', '白银苏丹卡+', '黄金苏丹卡+'];
+const shop = genShop.map((s) => ({ ...s, relevant: shopRefs.has(s.name) || !!shopGrants[s.name] || EXTRA_CARDS.includes(s.name) }));
+
+/* ------------------------------------------------------------------ output */
+
+const tagsOf = (name: string) => Object.keys(genCards.find((c) => c.type === 'char' && c.name === name)?.tags ?? {});
+const core: CoreData = {
+  meta: {
+    source: genMeta.source,
+    latestRevision: genMeta.latestRevision,
+    builtAt: new Date().toISOString().slice(0, 10),
+    counts: { ...genMeta.counts, milestones: Object.keys(milestones).length, hazards: hazards.length },
+  },
+  routes: files.map((f) => f.route),
+  groups,
+  milestones,
+  facts,
+  endings,
+  hazards,
+  chars: [...charRefs.entries()]
+    .map(([name, ref]) => ({ name, tags: [...ref.tags], routes: [...ref.routes], base: tagsOf(name).filter((t) => ref.tags.has(t)) }))
+    .sort((a, b) => b.routes.length - a.routes.length || a.name.localeCompare(b.name, 'zh')),
+  items: [...itemRefs.entries()].map(([name, routes]) => ({ name, routes: [...routes] })).sort((a, b) => a.name.localeCompare(b.name, 'zh')),
+  shop,
+  shopGrants,
+  ladder: genLadder,
+  fruit,
+  godhood: genGodhood,
+  sultan: { solutions: genSolutions, ranks: ['金', '银', '铜', '石'], types: ['纵欲', '奢靡', '征服', '杀戮'] },
+};
+
+if (problems.length) {
+  console.error(problems.map((p) => '  ✗ ' + p).join('\n'));
+  throw new Error(`${problems.length} problem(s) in the route data`);
+}
+
+const outDir = path.join(ROOT, 'src/generated');
+const pubDir = path.join(ROOT, 'public/data');
+fs.mkdirSync(outDir, { recursive: true });
+fs.mkdirSync(pubDir, { recursive: true });
+fs.writeFileSync(path.join(outDir, 'core.json'), JSON.stringify(core));
+fs.writeFileSync(path.join(pubDir, 'rites.json'), JSON.stringify(genRites));
+fs.writeFileSync(path.join(pubDir, 'cards.json'), JSON.stringify(genCards));
+fs.writeFileSync(path.join(pubDir, 'redirects.json'), JSON.stringify(redirects));
+
+/* ------------------------------------------------------------------ Simplified → Traditional table */
+
+const toTW = OpenCC.Converter({ from: 'cn', to: 'tw' });
+const CJK = /[\u3400-\u9fff]+/g;
+const corpus = new Set<string>();
+const addText = (s: string) => {
+  for (const m of s.match(CJK) ?? []) corpus.add(m);
+};
+const walk = (v: unknown) => {
+  if (typeof v === 'string') addText(v);
+  else if (Array.isArray(v)) v.forEach(walk);
+  else if (v && typeof v === 'object')
+    for (const [k, x] of Object.entries(v)) {
+      addText(k);
+      walk(x);
+    }
+};
+walk(core);
+walk(genRites);
+walk(genCards);
+const srcDir = path.join(ROOT, 'src');
+const scan = (dir: string) => {
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, ent.name);
+    if (ent.isDirectory()) {
+      if (ent.name !== 'generated') scan(p);
+    } else if (/\.(tsx?|css)$/.test(ent.name)) addText(fs.readFileSync(p, 'utf8'));
+  }
+};
+scan(srcDir);
+addText(fs.existsSync(path.join(ROOT, 'index.html')) ? fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8') : '');
+
+const charMap = new Map<string, string>();
+for (const run of corpus) for (const ch of run) if (!charMap.has(ch)) charMap.set(ch, toTW(ch));
+const naive = (s: string) => [...s].map((c) => charMap.get(c) ?? c).join('');
+const phrases = new Map<string, string>();
+let unequal = 0;
+for (const run of corpus) {
+  const full = toTW(run);
+  if (full === naive(run)) continue;
+  const a = [...run];
+  const b = [...full];
+  if (a.length !== b.length) {
+    unequal++;
+    phrases.set(run, full);
+    continue;
+  }
+  for (let i = 0; i < a.length; i++) {
+    if ((charMap.get(a[i]) ?? a[i]) === b[i]) continue;
+    // smallest window around i that converts, on its own, to what the full conversion produced
+    let found = false;
+    for (let len = 2; len <= 6 && !found; len++) {
+      for (let start = Math.max(0, i - len + 1); start <= i && start + len <= a.length; start++) {
+        const piece = a.slice(start, start + len).join('');
+        const want = b.slice(start, start + len).join('');
+        if (toTW(piece) === want) {
+          phrases.set(piece, want);
+          found = true;
+          break;
+        }
+      }
+    }
+    if (!found) phrases.set(run, full);
+  }
+}
+const maxPhrase = Math.max(1, ...[...phrases.keys()].map((k) => [...k].length));
+const convert = (s: string) => {
+  const cs = [...s];
+  let out = '';
+  for (let i = 0; i < cs.length; ) {
+    let hit = false;
+    for (let len = Math.min(maxPhrase, cs.length - i); len >= 2; len--) {
+      const t = phrases.get(cs.slice(i, i + len).join(''));
+      if (t) {
+        out += t;
+        i += len;
+        hit = true;
+        break;
+      }
+    }
+    if (!hit) {
+      out += charMap.get(cs[i]) ?? cs[i];
+      i++;
+    }
+  }
+  return out;
+};
+let mismatches = 0;
+for (const run of corpus) {
+  if (convert(run) !== toTW(run)) {
+    phrases.set(run, toTW(run));
+    mismatches++;
+  }
+}
+const pairs = [...charMap.entries()].filter(([s, t]) => s !== t);
+fs.writeFileSync(
+  path.join(outDir, 's2t.json'),
+  JSON.stringify({ chars: pairs.map(([s, t]) => s + t).join(''), phrases: Object.fromEntries(phrases) }),
+);
+
+console.log(
+  [
+    `endings ${endings.length} (authored ${endings.filter((e) => e.variants.length).length}), milestones ${Object.keys(milestones).length}, hazards ${hazards.length}`,
+    `characters ${core.chars.length}, items ${core.items.length}, shop-relevant ${shop.filter((s) => s.relevant).length}`,
+    `s2t: ${pairs.length} characters, ${phrases.size} phrases (max ${maxPhrase}), ${unequal} unequal-length, ${mismatches} patched`,
+    ...warn.map((w) => '  ! ' + w),
+  ].join('\n'),
+);

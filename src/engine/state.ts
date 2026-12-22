@@ -1,5 +1,5 @@
 import { SULTAN_RANKS, SULTAN_TYPES } from './logic';
-import type { CharStatus, Cond, CoreData, DeckState, GameState, SultanRank, SultanType } from './types';
+import type { CharStatus, Cond, CoreData, DeckState, GameState, Legitimacy, SultanRank, SultanType } from './types';
 
 export const STAT_NAMES = ['权势', '善名', '恶名', '侠名', '灵视', '金币'] as const;
 
@@ -126,26 +126,49 @@ export function setMilestone(state: GameState, data: CoreData, id: string, done:
   const ms = { ...state.ms };
   if (!done) {
     delete ms[id];
-    return touch({ ...state, ms });
+    const undoLegit = (data.milestones[id]?.grants ?? []).some((g) => g === `legit:${state.legitimacy}`);
+    return touch({ ...state, ms, legitimacy: undoLegit ? null : state.legitimacy });
   }
   const ids = [id, ...impliedBy(data, id)];
   let items = state.items;
   let chars = state.chars;
+  let facts = state.facts;
+  let legitimacy = state.legitimacy;
   for (const mid of ids) {
     if (ms[mid]) continue;
     ms[mid] = true;
     for (const g of data.milestones[mid]?.grants ?? []) {
       if (g.startsWith('ms:')) ms[g.slice(3)] = true;
+      else if (g.startsWith('fact:')) facts = { ...facts, [g.slice(5)]: true };
+      else if (g.startsWith('legit:')) legitimacy = g.slice(6) as Legitimacy;
       else if (mid === id && g.startsWith('item:')) items = { ...items, [g.slice(5)]: true };
       else if (g.startsWith('char:')) {
         const [name, st] = g.slice(5).split('=');
         const cur = chars[name] ?? { status: 'unknown' as CharStatus, tags: [] };
         if (st === 'dead') chars = { ...chars, [name]: { ...cur, status: 'dead' } };
         else if (st === 'follower' && cur.status !== 'dead' && mid === id) chars = { ...chars, [name]: { ...cur, status: 'follower' } };
+      } else if (g.startsWith('tag:') && mid === id) {
+        const [name, tag] = g.slice(4).split('=');
+        const cur = chars[name] ?? { status: 'unknown' as CharStatus, tags: [] };
+        if (!cur.tags.includes(tag)) chars = { ...chars, [name]: { ...cur, tags: [...cur.tags, tag] } };
       }
     }
   }
-  return touch({ ...state, ms, items, chars });
+  return touch({ ...state, ms, items, chars, facts, legitimacy });
+}
+
+/** Applies grants that hold from the start of a run (fate-shop purchases). */
+export function applyGrants(state: GameState, grants: string[]): GameState {
+  let { items, chars } = state;
+  for (const g of grants) {
+    if (g.startsWith('item:')) items = { ...items, [g.slice(5)]: true };
+    else if (g.startsWith('char:')) {
+      const [name, st] = g.slice(5).split('=');
+      const cur = chars[name] ?? { status: 'unknown' as CharStatus, tags: [] };
+      if (st === 'follower' && cur.status === 'unknown') chars = { ...chars, [name]: { ...cur, status: 'follower' } };
+    }
+  }
+  return touch({ ...state, items, chars });
 }
 
 export function setCharStatus(state: GameState, name: string, status: CharStatus): GameState {

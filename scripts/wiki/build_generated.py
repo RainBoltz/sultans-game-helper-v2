@@ -272,6 +272,34 @@ def build_rites(ctx):
     return uniq
 
 
+# ---------------------------------------------------------------- 神与人: humanity / divinity per character
+def build_godhood(ctx):
+    rec = ctx.pages.get("神与人神性人性表")
+    if not rec:
+        return {"legitimacies": [], "chars": []}
+    text = rec.get("text") or ""
+    rows, cur = [], []
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("|-") or line.startswith("|}"):
+            if cur:
+                rows.append(cur)
+            cur = []
+        elif line.startswith("!"):
+            cur.append("!" + line[1:].strip())
+        elif line.startswith("|") and not line.startswith("{|"):
+            cur.append(line[1:].strip())
+    head = [c[1:] for c in rows[0]] if rows and rows[0][0].startswith("!") else []
+    out = []
+    for r in rows[1:]:
+        if len(r) < 4:
+            continue
+        vals = ["人" if "人性" in v else "神" if "神性" in v else "" for v in r[1:4]]
+        if all(vals):
+            out.append({"name": r[0], "v": vals})
+    return {"legitimacies": head[1:4], "chars": out}
+
+
 # ---------------------------------------------------------------- rite graph (who opens whom, what ends the run)
 LINK_RX = re.compile(r"\[\[([^\]|#]*)(?:#([^\]|]*))?(?:\|([^\]]*))?\]\]")
 ENDING_ALIAS = {"神的仆人": "神的仆人(结局)"}
@@ -497,12 +525,14 @@ def main(cache_dir, out_dir):
     write("cards.json", cards)
     endings = build_endings(ctx)
     write("endings.json", endings)
+    write("godhood.json", build_godhood(ctx))
     rites = link_graph(ctx, build_rites(ctx), {e["name"] for e in endings})
     write("rites.json", rites)
     write("sultan_solutions.json", build_sultan_solutions(ctx))
     write("ladder.json", build_ladder(ctx))
     write("shop.json", build_shop(ctx))
     write("redirects.json", build_titles(ctx))
+    write("titles.json", sorted(ctx.main.keys()))
     meta = {"source": WIKI_BASE, "pages": len(ctx.main), "latestRevision": latest,
             "counts": {"cards": len(cards), "rites": sum(1 for r in rites if r["kind"] == "rite"),
                        "events": sum(1 for r in rites if r["kind"] == "event"), "endings": len(endings)}}

@@ -64,7 +64,7 @@ export function evalEnding(ev: Evaluator, ending: Ending): EndingResult {
   const variants = ending.variants.map((v, i) => evalVariant(ev, v, i));
   if (variants.length === 0) {
     const empty: VariantResult = {
-      variant: { label: null, how: '', requires: [], avoid: [], steps: [], tips: [], evidence: [] },
+      variant: { label: null, how: '', requires: [], avoid: [], steps: [], tips: [], sources: [] },
       index: 0,
       status: 'open',
       reqs: [],

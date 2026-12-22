@@ -37,8 +37,8 @@ export class Planner {
     if ('all' in c) return c.all.reduce((a, x) => a + this.cost(x), 0);
     if ('any' in c) return Math.min(...c.any.map((x) => this.cost(x)));
     if ('ms' in c) return this.msCost(c.ms);
-    if ('fact' in c) return Math.min(1, ...this.granters('fact:' + c.fact).map((g) => this.msCost(g)));
-    if ('item' in c) return Math.min(1, ...this.granters('item:' + c.item).map((g) => this.msCost(g)));
+    if ('fact' in c) return this.cheapestGranter('fact:' + c.fact) ?? this.cheapestGranter('legit:' + c.fact.replace(/^正当性=/, '')) ?? 1;
+    if ('item' in c) return this.cheapestGranter('item:' + c.item) ?? 1;
     if ('count' in c) {
       const costs = c.count.of.map((x) => this.cost(x)).sort((a, b) => a - b);
       return costs.slice(0, c.count.value).reduce((a, x) => a + x, 0);
@@ -58,6 +58,11 @@ export class Planner {
     this.costStack.delete(id);
     this.costMemo.set(id, value);
     return value;
+  }
+
+  private cheapestGranter(key: string): number | null {
+    const g = this.granters(key);
+    return g.length ? Math.min(...g.map((x) => this.msCost(x))) : null;
   }
 
   private granterIndex: Map<string, string[]> | null = null;
@@ -85,12 +90,20 @@ export class Planner {
       if (m && !this.ev.done(id) && this.ev.milestone(id) !== 'never') visitCond(m.requires);
       order.push(id);
     };
+    const planned = (c: Cond): boolean => {
+      if ('ms' in c) return seen.has(c.ms);
+      if ('all' in c) return c.all.length > 0 && c.all.every(planned);
+      if ('any' in c) return c.any.some(planned);
+      return false;
+    };
     const cheapest = (ids: string[]) => [...ids].sort((a, b) => this.msCost(a) - this.msCost(b))[0];
     const visitCond = (c: Cond | null | undefined) => {
       if (!c) return;
       if ('all' in c) return c.all.forEach(visitCond);
       if ('any' in c) {
         if (isTrue(this.ev.eval(c))) return;
+        // an alternative that is already part of the plan (e.g. the legitimacy this ending needs) wins
+        if (c.any.some(planned)) return;
         const ranked = c.any.map((x) => ({ x, cost: this.cost(x) })).sort((a, b) => a.cost - b.cost);
         if (ranked.length && ranked[0].cost !== Infinity) visitCond(ranked[0].x);
         return;
@@ -102,7 +115,8 @@ export class Planner {
       }
       if ('ms' in c) return visitMs(c.ms);
       if ('fact' in c && !isTrue(this.ev.eval(c))) {
-        const g = this.granters('fact:' + c.fact);
+        const g = [...this.granters('fact:' + c.fact), ...this.granters('legit:' + c.fact.replace(/^正当性=/, ''))];
+        if (g.some((x) => seen.has(x))) return;
         if (g.length) visitMs(cheapest(g));
         return;
       }
