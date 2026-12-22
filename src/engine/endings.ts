@@ -1,0 +1,90 @@
+import { Evaluator, isTrue, type Truth } from './logic';
+import type { AvoidRule, Ending, EndingVariant, Requirement } from './types';
+
+/**
+ * ready   – every checkable prerequisite holds; only the final choices are left
+ * open    – still reachable, prerequisites missing
+ * blocked – some prerequisite can no longer be met in this run
+ */
+export type EndingStatus = 'ready' | 'open' | 'blocked';
+
+export interface RequirementResult {
+  req: Requirement;
+  truth: Truth;
+}
+
+export interface AvoidResult {
+  rule: AvoidRule;
+  /** yes = violated for good, now = currently violated but can be undone */
+  truth: Truth;
+}
+
+export interface VariantResult {
+  variant: EndingVariant;
+  index: number;
+  status: EndingStatus;
+  reqs: RequirementResult[];
+  avoids: AvoidResult[];
+  /** checkable requirements currently satisfied / total */
+  met: number;
+  total: number;
+  /** labels of what makes it impossible (requirements that are `never`, avoid rules broken for good) */
+  blockers: string[];
+  /** avoid rules currently broken but recoverable */
+  warnings: string[];
+}
+
+export interface EndingResult {
+  ending: Ending;
+  status: EndingStatus;
+  best: VariantResult;
+  variants: VariantResult[];
+}
+
+export function evalVariant(ev: Evaluator, variant: EndingVariant, index = 0): VariantResult {
+  const reqs = variant.requires.map((req) => ({ req, truth: ev.eval(req.cond) }));
+  const avoids = variant.avoid.map((rule) => ({ rule, truth: rule.cond ? ev.eval(rule.cond) : ('later' as Truth) }));
+  const blockers = [
+    ...reqs.filter((r) => r.truth === 'never').map((r) => r.req.label),
+    ...avoids.filter((a) => a.truth === 'yes').map((a) => a.rule.label),
+  ];
+  const warnings = avoids.filter((a) => a.truth === 'now').map((a) => a.rule.label);
+  const checkable = reqs.filter((r) => r.req.kind === 'state');
+  const met = checkable.filter((r) => isTrue(r.truth)).length;
+  let status: EndingStatus;
+  if (blockers.length) status = 'blocked';
+  else if (reqs.every((r) => isTrue(r.truth)) && warnings.length === 0) status = 'ready';
+  else status = 'open';
+  return { variant, index, status, reqs, avoids, met, total: checkable.length, blockers, warnings };
+}
+
+const RANK: Record<EndingStatus, number> = { ready: 0, open: 1, blocked: 2 };
+
+export function evalEnding(ev: Evaluator, ending: Ending): EndingResult {
+  const variants = ending.variants.map((v, i) => evalVariant(ev, v, i));
+  if (variants.length === 0) {
+    const empty: VariantResult = {
+      variant: { label: null, how: '', requires: [], avoid: [], steps: [], tips: [], evidence: [] },
+      index: 0,
+      status: 'open',
+      reqs: [],
+      avoids: [],
+      met: 0,
+      total: 0,
+      blockers: [],
+      warnings: [],
+    };
+    return { ending, status: 'open', best: empty, variants: [empty] };
+  }
+  const best = [...variants].sort((a, b) => {
+    if (RANK[a.status] !== RANK[b.status]) return RANK[a.status] - RANK[b.status];
+    const pa = a.total ? a.met / a.total : 1;
+    const pb = b.total ? b.met / b.total : 1;
+    return pb - pa || a.index - b.index;
+  })[0];
+  return { ending, status: best.status, best, variants };
+}
+
+export function evalAll(ev: Evaluator): EndingResult[] {
+  return ev.data.endings.map((e) => evalEnding(ev, e));
+}
