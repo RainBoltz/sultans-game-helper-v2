@@ -12,7 +12,11 @@ export function describe(c: Cond | null | undefined, data: Names): string {
   if ('all' in c) return c.all.map((x) => wrap(x, data, 'all')).join('，且');
   if ('any' in c) return c.any.map((x) => wrap(x, data, 'any')).join('，或');
   if ('not' in c) return `尚未：${describe(c.not, data)}`;
-  if ('count' in c) return `以下至少满足 ${c.count.value} 项：${c.count.of.map((x) => describe(x, data)).join('、')}`;
+  if ('count' in c) {
+    const tags = new Set(c.count.of.map((x) => ('char' in x && 'tag' in x ? x.tag : '')));
+    if (tags.size === 1 && !tags.has('')) return `至少 ${c.count.value} 位角色拥有「${[...tags][0]}」`;
+    return `以下至少满足 ${c.count.value} 项：${c.count.of.map((x) => describe(x, data)).join('、')}`;
+  }
   if ('ms' in c) return `完成「${data.milestones[c.ms]?.title ?? c.ms}」`;
   if ('fact' in c) {
     const m = /^正当性=(.+)$/.exec(c.fact);

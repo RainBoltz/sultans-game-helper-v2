@@ -87,7 +87,8 @@ export class Planner {
       if (seen.has(id)) return;
       seen.add(id);
       const m = this.ev.data.milestones[id];
-      if (m && !this.ev.done(id) && this.ev.milestone(id) !== 'never') visitCond(m.requires);
+      // lost steps are expanded too, so the guide shows where exactly the chain broke
+      if (m && !this.ev.done(id)) visitCond(m.requires);
       order.push(id);
     };
     const planned = (c: Cond): boolean => {

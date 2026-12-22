@@ -19,6 +19,7 @@ function godEnding(name: string, kind: '正神' | '密神' | '新神', side: '�
   const faceLabel = kind === '正神' ? '持有纯净之神／毁灭之神' : kind === '密神' ? '持有创造之神／腐化之神' : '持有任意一张 3 级以上的神的面容';
   const reqs: (Cond | Requirement)[] = [GATE, EYE, SAINT, need(faceLabel, face), need('至少一位拥有命运的羁绊的角色可任代言人', bonds(1))];
   if (kind === '新神') {
+    reqs.push(need('命运商店购买了「绣娘的报恩」（马尔基娜）', shop('绣娘的报恩')));
     reqs.push(alive('马尔基娜'), need('拥有马尔基娜的命运的羁绊', tag('马尔基娜', '命运的羁绊')));
     reqs.push(plan('成神时选「我对禁欲系的人设有点不能接受」（正神见证）或「这个发臭的便盆休想困住我」（密神见证）'));
   } else {

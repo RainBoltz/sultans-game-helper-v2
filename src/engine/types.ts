@@ -129,8 +129,10 @@ export interface ShopItem {
   target: string;
   price: number | null;
   note: string;
-  /** true when some condition in the data set depends on it */
+  /** true when it changes what is reachable in a run */
   relevant: boolean;
+  /** why it matters (empty for cosmetic / stat items) */
+  why: string;
 }
 
 export type Lean = '传统' | '平衡' | '改革';

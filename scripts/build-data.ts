@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import * as OpenCC from 'opencc-js';
 import { fruit } from '../data/curated/fruit';
 import { groups } from '../data/curated/groups';
+import { shopEffects } from '../data/curated/shop';
 import type { EndingDef, RouteFile, VariantDef } from '../data/dsl';
 import { all, any, alive, legit, M, need, plan, avoid } from '../data/dsl';
 import cards from '../data/routes/cards';
@@ -309,13 +310,17 @@ for (const f of fruit.faiths) if (!itemNames.has(f.item)) warn.push(`faith item 
 /* ------------------------------------------------------------------ shop */
 
 const shopGrants: Record<string, string[]> = {};
-for (const s of genShop) {
-  if (s.kind !== '获得') continue;
-  if (charNames.has(s.target) && charRefs.has(s.target)) shopGrants[s.name] = [`char:${s.target}=follower`];
-  else if (itemRefs.has(s.target)) shopGrants[s.name] = [`item:${s.target}`];
+for (const [name, eff] of Object.entries(shopEffects)) {
+  if (!shopNames.has(name)) problems.push(`shop effect for unknown item ${name}`);
+  if (eff.grants) shopGrants[name] = eff.grants;
+  for (const g of eff.grants ?? []) {
+    const rest = g.slice(g.indexOf(':') + 1).split('=')[0];
+    if (g.startsWith('char:') && !charNames.has(rest)) problems.push(`shop effect ${name}: unknown character ${rest}`);
+    if (g.startsWith('item:') && !itemNames.has(rest)) problems.push(`shop effect ${name}: unknown item ${rest}`);
+  }
 }
-const EXTRA_CARDS = ['岩石苏丹卡+', '青铜苏丹卡+', '白银苏丹卡+', '黄金苏丹卡+'];
-const shop = genShop.map((s) => ({ ...s, relevant: shopRefs.has(s.name) || !!shopGrants[s.name] || EXTRA_CARDS.includes(s.name) }));
+for (const name of shopRefs) if (!shopEffects[name]) problems.push(`shop item ${name} is used in a condition but has no entry in data/curated/shop.ts`);
+const shop = genShop.map((s) => ({ ...s, relevant: !!shopEffects[s.name], why: shopEffects[s.name]?.why ?? '' }));
 
 /* ------------------------------------------------------------------ output */
 
