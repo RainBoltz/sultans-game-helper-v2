@@ -79,6 +79,9 @@ export function loadEncyclopedia(): Promise<Encyclopedia> {
   if (!pending) {
     const base = import.meta.env.BASE_URL;
     const get = async <T,>(file: string): Promise<T> => {
+      // the single-file offline build carries the data inside the page (see scripts/build-single.ts)
+      const inline = document.getElementById('inline-' + file.replace(/\.json$/, ''))?.textContent;
+      if (inline) return JSON.parse(inline) as T;
       const res = await fetch(`${base}data/${file}`);
       if (!res.ok) throw new Error(`${file}: HTTP ${res.status}`);
       return (await res.json()) as T;

@@ -16,7 +16,7 @@ const demon = (name: string, type: SultanType, title: string) => ({
         need('三位拥有命运的羁绊的追随者', bonds(3)),
         plan(`在「深渊的邀请」放入最后的${type}卡`),
       ],
-      avoid: [avoid('完成心灵之战ⅩⅥ会移除邪恶化身，成魔前不要走到那一步')],
+      avoid: [avoid('在成魔之前完成心灵之战ⅩⅥ（会移除邪恶化身）')],
       steps: ['折卡.邪恶化身', '折卡.深渊的邀请'],
       tips: [
         '恶名≥20 之后盟友会集体背叛（连你也……）、刺杀也会升级，先备好应对。',

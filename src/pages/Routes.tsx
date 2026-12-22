@@ -59,6 +59,7 @@ export function RouteDetail({ slug }: { slug: string }) {
     id: ms.id,
     ms,
     state: d.state.ms[ms.id] ? 'done' : d.ev.milestone(ms.id) === 'never' ? 'lost' : d.ev.available(ms.id) ? 'available' : 'waiting',
+    optional: !!ms.optional,
   }));
   const done = steps.filter((s) => s.state === 'done').length;
   const hazards = d.hazards.filter((h) => h.hazard.route === route.id);

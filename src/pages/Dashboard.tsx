@@ -157,7 +157,7 @@ function Target({ r, d }: { r: EndingResult; d: Derived }) {
   const t = useT();
   const plan = d.plan(r.ending, r.best);
   const status = displayStatus(r);
-  const next = plan.next.filter((s) => s.ms && !s.ms.optional).slice(0, 3);
+  const next = plan.next.filter((s) => s.ms && !s.optional).slice(0, 3);
   const pct = plan.total ? Math.round((plan.done / plan.total) * 100) : 0;
   return (
     <li className={'target target-' + status}>

@@ -744,9 +744,15 @@ button {
   border-radius: 1px;
   transform: rotate(45deg);
 }
-.pill-anytime {
+.pill-anytime,
+.pill-blocked.pill-risk {
   background: var(--raised);
   color: var(--muted);
+}
+.pill-blocked.pill-risk .dot {
+  border-radius: 50%;
+  transform: none;
+  opacity: 0.5;
 }
 .pill-anytime .dot {
   background: none;
@@ -2156,6 +2162,9 @@ textarea {
 .req-flag.warn {
   color: var(--warn);
 }
+.req-flag.good {
+  color: var(--good);
+}
 .req.truth-never .req-label {
   color: var(--bad);
 }
@@ -2255,6 +2264,12 @@ textarea {
 .avoid li.broken,
 .avoid li.broken .icon {
   color: var(--bad);
+}
+.avoid li.idle .icon {
+  color: var(--muted);
+}
+.avoid li.safe .icon {
+  color: var(--good);
 }
 .tips {
   display: grid;

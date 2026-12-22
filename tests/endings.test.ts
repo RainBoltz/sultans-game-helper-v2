@@ -157,6 +157,23 @@ describe('planner', () => {
     expect(ids).toContain('屠龙.致命一击');
     expect(ids).not.toContain('造反.于黎明前');
   });
+
+  it('calls a step optional only when the ending does not depend on it', () => {
+    const rumeila = (ending: string) => stepsFor(fresh(), ending).steps.find((s) => s.id === '屠龙.鲁梅拉飞升');
+    expect(data.milestones['屠龙.鲁梅拉飞升'].optional).toBe(true);
+    // 幸福 needs 鲁梅拉 to have ascended, so there the step is part of the plan proper
+    expect(rumeila('幸福')!.optional).toBe(false);
+    const key = stepsFor(fresh(), '征服者的奖赏').steps.find((s) => s.ms?.optional);
+    if (key) expect(key.optional).toBe(true);
+  });
+});
+
+describe('wording', () => {
+  it('phrases things to avoid as actions, so they read well under any heading', () => {
+    for (const e of data.endings) {
+      for (const v of e.variants) for (const a of v.avoid ?? []) expect(a.label, `${e.name}: ${a.label}`).not.toMatch(/^已/);
+    }
+  });
 });
 
 describe('state changes', () => {

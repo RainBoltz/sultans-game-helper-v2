@@ -7,6 +7,20 @@ export interface PlanStep {
   id: string;
   ms: Milestone | null;
   state: StepState;
+  /** nice to have for this plan: nothing the target needs depends on it */
+  optional: boolean;
+}
+
+/** Does `c` name milestone `m` directly, or something only `m` hands out? */
+function mentions(c: Cond | null | undefined, m: Milestone): boolean {
+  if (!c) return false;
+  if ('all' in c) return c.all.some((x) => mentions(x, m));
+  if ('any' in c) return c.any.some((x) => mentions(x, m));
+  if ('count' in c) return c.count.of.some((x) => mentions(x, m));
+  if ('ms' in c) return c.ms === m.id;
+  if ('fact' in c) return !!m.grants?.includes('fact:' + c.fact);
+  if ('item' in c) return !!m.grants?.includes('item:' + c.item);
+  return false;
 }
 
 export interface Plan {
@@ -135,7 +149,8 @@ export class Planner {
       else if (this.ev.milestone(id) === 'never') state = 'lost';
       else if (!ms || this.ev.available(id)) state = 'available';
       else state = 'waiting';
-      return { id, ms, state };
+      const needed = !!ms && (targets.some((c) => mentions(c, ms)) || order.some((other) => other !== id && mentions(this.ev.data.milestones[other]?.requires, ms)));
+      return { id, ms, state, optional: !!ms?.optional && !needed };
     });
     const live = steps.filter((s) => s.state !== 'lost');
     return {

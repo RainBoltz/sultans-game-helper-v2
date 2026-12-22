@@ -78,7 +78,7 @@ export function StepItem({ step, defaultOpen, showRoute }: { step: PlanStep; def
         />
         <button type="button" className="step-title" aria-expanded={open} onClick={() => setOpen(!open)}>
           <span>{t(ms.title)}</span>
-          {ms.optional && <span className="chip">{t('可选')}</span>}
+          {step.optional && <span className="chip">{t('可选')}</span>}
         </button>
         <span className={'step-state state-' + step.state}>{t(STEP_LABEL[step.state])}</span>
         <button type="button" className="step-toggle" aria-label={t(open ? '收起' : '展开')} onClick={() => setOpen(!open)}>

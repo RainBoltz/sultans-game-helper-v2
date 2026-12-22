@@ -67,7 +67,7 @@ function Group({ group, list, d, collected }: { group: EndingGroup; list: Ending
     <section className="egroup" id={'g-' + group.id}>
       <header className="egroup-head">
         <h2>{t(group.title)}</h2>
-        <span className="count">{t(`${live}／${list.length} 可达成`)}</span>
+        <span className="count">{t(`${live}／${list.length} ${list.every((r) => r.ending.tier === '失败') ? '可能发生' : '可达成'}`)}</span>
         {group.gate && <span className={'chip' + (gateOff ? ' chip-bad' : '')}><Icon name="lock" />{t(`需要「${group.gate}」`)}</span>}
       </header>
       <p className="egroup-blurb">{t(group.blurb)}</p>

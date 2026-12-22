@@ -9,9 +9,27 @@ import { Empty, Fold, Icon, Link, Panel, Rich, StatusPill, TierBadge, WikiLink, 
 import { StepList } from '../ui/StepList';
 import { setFruitPrefill } from './FruitPage';
 
-function Avoids({ v }: { v: VariantResult }) {
+/** For a victory these are things not to do; for a failure they are what rules it out. */
+function Avoids({ v, failure }: { v: VariantResult; failure: boolean }) {
   const t = useT();
   if (!v.avoids.length) return null;
+  if (failure) {
+    return (
+      <Panel className="p-avoid" title={t('出现这些就不会再触发')}>
+        <ul className="avoid">
+          {v.avoids.map((a, i) => (
+            <li key={i} className={a.truth === 'yes' ? 'safe' : 'idle'}>
+              <Icon name={a.truth === 'yes' ? 'check' : 'lock'} />
+              <span>
+                {t(a.rule.label)}
+                {a.truth === 'yes' && <b className="req-flag good">{t('已经发生')}</b>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+    );
+  }
   return (
     <Panel className="p-avoid" title={t('不要做')}>
       <ul className="avoid">
@@ -53,6 +71,7 @@ export function EndingDetail({ slug }: { slug: string }) {
   const group = GROUP_BY_ID.get(ending.group);
   const pinned = d.state.pinned.includes(ending.name);
   const got = !!collected[ending.name];
+  const failure = ending.tier === '失败';
   const stateReqs = v.reqs.filter((r) => r.req.kind === 'state');
   const planReqs = v.reqs.filter((r) => r.req.kind === 'plan');
   const others = result.variants.filter((x) => x.index !== v.index && x.status !== 'blocked');
@@ -69,7 +88,7 @@ export function EndingDetail({ slug }: { slug: string }) {
           <h1>{t(ending.name)}</h1>
         </div>
         <div className="ending-actions">
-          <StatusPill status={status} risk={ending.tier === '失败'} detail={status === 'open' && result.best.total ? `${result.best.met}/${result.best.total}` : undefined} />
+          <StatusPill status={status} risk={failure} detail={status === 'open' && result.best.total ? `${result.best.met}/${result.best.total}` : undefined} />
           <button type="button" className={'btn btn-toggle' + (pinned ? ' on' : '')} aria-pressed={pinned} onClick={() => togglePinned(ending.name)}>
             <Icon name="star" />
             {t(pinned ? '已钉选' : '钉选为目标')}
@@ -95,21 +114,21 @@ export function EndingDetail({ slug }: { slug: string }) {
       <p className="ending-how"><Rich text={v.variant.how} /></p>
 
       {v.status === 'blocked' && (
-        <div className="banner banner-bad">
-          <Icon name="x" />
+        <div className={'banner ' + (failure ? 'banner-info' : 'banner-bad')}>
+          <Icon name={failure ? 'lock' : 'x'} />
           <div>
-            <b>{t(result.variants.length > 1 ? '这个走法这一局已经走不到' : '这一局已经走不到这个结局')}</b>
+            <b>{t(failure ? '这一局不会再发生这个结局' : result.variants.length > 1 ? '这个走法这一局已经走不到' : '这一局已经走不到这个结局')}</b>
             <ul>
               {v.blockers.map((b, i) => (
                 <li key={i}>{t(b)}</li>
               ))}
             </ul>
-            {others.length > 0 && <p>{t('不过另一种走法还可行：')}{others.map((o) => t(o.variant.label ?? '')).join('、')}</p>}
+            {others.length > 0 && <p>{t(failure ? '不过它还可能这样发生：' : '不过另一种走法还可行：')}{others.map((o) => t(o.variant.label ?? '')).join('、')}</p>}
             <p className="hint">{t('如果是状态填错了，直接在下面的条件旁边改回来。')}</p>
           </div>
         </div>
       )}
-      {v.status !== 'blocked' && v.warnings.length > 0 && (
+      {!failure && v.status !== 'blocked' && v.warnings.length > 0 && (
         <div className="banner banner-warn">
           <Icon name="alert" />
           <div>
@@ -122,7 +141,7 @@ export function EndingDetail({ slug }: { slug: string }) {
           </div>
         </div>
       )}
-      {vStatus === 'ready' && (
+      {vStatus === 'ready' && !failure && (
         <div className="banner banner-good">
           <Icon name="flag" />
           <div>
@@ -131,11 +150,20 @@ export function EndingDetail({ slug }: { slug: string }) {
           </div>
         </div>
       )}
+      {failure && (vStatus === 'ready' || vStatus === 'anytime') && (
+        <div className="banner banner-warn">
+          <Icon name="alert" />
+          <div>
+            <b>{t('这个失败结局现在就可能发生')}</b>
+            <p>{t('想避开它，留意上面的触发方式和下面的提示；想收集它，照着触发方式做就行。')}</p>
+          </div>
+        </div>
+      )}
 
       <div className="ending-grid">
         <div className="ending-main">
           {plan.steps.length > 0 && (
-            <Panel className="p-steps" title={t('怎么走')} aside={<span className="count">{t(`${plan.done}／${plan.total} 步`)}</span>}>
+            <Panel className="p-steps" title={t(failure ? '怎么触发' : '怎么走')} aside={<span className="count">{t(`${plan.done}／${plan.total} 步`)}</span>}>
               <StepList steps={plan.steps} openFirst showRoute />
             </Panel>
           )}
@@ -181,7 +209,7 @@ export function EndingDetail({ slug }: { slug: string }) {
               )}
             </Panel>
           )}
-          <Avoids v={v} />
+          <Avoids v={v} failure={failure} />
           <Panel title={t('维基上的原文条件')}>
             <ul className="wikicond">
               {ending.wikiCond.map((w, i) => (

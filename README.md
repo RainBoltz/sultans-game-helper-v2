@@ -28,14 +28,16 @@
 npm install
 npm run dev      # 開發伺服器
 npm test         # 引擎測試（37 項）
-npm run build    # 產生 dist/，純靜態檔案，放到任何靜態主機即可
+npm run build    # 產生 dist/：純靜態檔案，放到任何靜態主機即可
 ```
+
+`npm run build` 另外會產生 **`dist/offline.html`**：把程式與資料全部收進一個檔案（約 2.6 MB），雙擊就能用瀏覽器開啟，不需要伺服器也不需要網路（只有標題字型會退回系統字型）。想在玩遊戲的電腦上離線使用，帶這一個檔案就夠了。
 
 `npm run dev`、`build`、`test` 都會先跑 `npm run data`，把資料合併成網站用的檔案（見下）。
 
 ### 部署到 GitHub Pages
 
-倉庫附了一個只能手動觸發的工作流程（`.github/workflows/pages.yml`）：
+倉庫附了一個只能手動觸發的工作流程（`.github/workflows/pages.yml`）。工作流程檔要在預設分支上才會出現在 Actions 頁，所以先把這個分支合併進去，然後：
 
 1. 到 Settings → Pages，把 Source 設成 **GitHub Actions**。
 2. 到 Actions → Deploy to GitHub Pages → Run workflow。

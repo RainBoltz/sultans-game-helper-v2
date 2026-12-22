@@ -362,7 +362,6 @@ fs.mkdirSync(pubDir, { recursive: true });
 fs.writeFileSync(path.join(outDir, 'core.json'), JSON.stringify(core));
 fs.writeFileSync(path.join(pubDir, 'rites.json'), JSON.stringify(genRites));
 fs.writeFileSync(path.join(pubDir, 'cards.json'), JSON.stringify(genCards));
-fs.writeFileSync(path.join(pubDir, 'redirects.json'), JSON.stringify(redirects));
 
 /* ------------------------------------------------------------------ Simplified → Traditional table */
 
@@ -381,6 +380,9 @@ const TW_FIXES: [string, string][] = [
   ['重復', '重複'], ['復制', '複製'], ['更復雜', '更複雜'], ['制造', '製造'],
   ['神明瞭', '神明了'], ['道明瞭', '道明了'], ['拉麵前', '拉面前'], ['乾點好事', '幹點好事'], ['新發型', '新髮型'],
   ['大陸游歷', '大陸遊歷'], ['依拉昇金', '依拉升金'], ['“徵”', '“征”'], ['徵旗', '征旗'], ['臺', '台'], ['絃', '弦'],
+  ['賽裡曼', '賽里曼'], ['克馬裡', '克馬里'],
+  ['併入聖', '並入聖'], ['併成功', '並成功'], ['併不困難', '並不困難'], ['併成為', '並成為'], ['併為你', '並為你'], ['燬', '毀'],
+  ['喂她草', '餵她草'], ['喂獅子', '餵獅子'], ['剋制', '克制'], ['鏈條卷在', '鏈條捲在'], ['負所托', '負所託'], ['驚歎', '驚嘆'], ['療愈', '療癒'],
 ];
 const toTW = (s: string): string => TW_FIXES.reduce((acc, [a, b]) => (acc.includes(a) ? acc.split(a).join(b) : acc), openccTW(s));
 const CJK = /[\u3400-\u9fff]+/g;

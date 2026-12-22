@@ -128,13 +128,15 @@ export function TierBadge({ tier }: { tier: Tier }) {
 }
 
 export const STATUS_LABEL: Record<DisplayStatus, string> = { ready: '条件已齐', open: '可达成', blocked: '已无缘', anytime: '随时可能' };
+/** A failure ending is something that happens to you, so it gets its own words. */
+export const RISK_LABEL: Record<DisplayStatus, string> = { ready: '随时可能', open: '之后可能', blocked: '不会发生', anytime: '随时可能' };
 /** `risk`: the ending is a failure, so "ready" is a warning rather than good news. */
 export function StatusPill({ status, detail, risk }: { status: DisplayStatus; detail?: string; risk?: boolean }) {
   const t = useT();
   return (
-    <span className={'pill pill-' + status + (risk && status === 'ready' ? ' pill-risk' : '')}>
+    <span className={'pill pill-' + status + (risk ? ' pill-risk' : '')}>
       <i className="dot" />
-      {t(STATUS_LABEL[status])}
+      {t((risk ? RISK_LABEL : STATUS_LABEL)[status])}
       {detail && <b>{detail}</b>}
     </span>
   );

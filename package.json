@@ -6,7 +6,7 @@
   "scripts": {
     "data": "vite-node scripts/build-data.ts",
     "dev": "npm run data && vite",
-    "build": "npm run data && tsc --noEmit && vite build",
+    "build": "npm run data && tsc --noEmit && vite build && vite-node scripts/build-single.ts",
     "preview": "vite preview",
     "test": "npm run data && vitest run",
     "typecheck": "tsc --noEmit",
