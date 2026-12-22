@@ -13,7 +13,7 @@ function Avoids({ v }: { v: VariantResult }) {
   const t = useT();
   if (!v.avoids.length) return null;
   return (
-    <Panel title={t('不要做')}>
+    <Panel className="p-avoid" title={t('不要做')}>
       <ul className="avoid">
         {v.avoids.map((a, i) => (
           <li key={i} className={a.truth === 'yes' ? 'broken' : a.truth === 'now' ? 'warn' : ''}>
@@ -69,7 +69,7 @@ export function EndingDetail({ slug }: { slug: string }) {
           <h1>{t(ending.name)}</h1>
         </div>
         <div className="ending-actions">
-          <StatusPill status={status} detail={status === 'open' && result.best.total ? `${result.best.met}/${result.best.total}` : undefined} />
+          <StatusPill status={status} risk={ending.tier === '失败'} detail={status === 'open' && result.best.total ? `${result.best.met}/${result.best.total}` : undefined} />
           <button type="button" className={'btn btn-toggle' + (pinned ? ' on' : '')} aria-pressed={pinned} onClick={() => togglePinned(ending.name)}>
             <Icon name="star" />
             {t(pinned ? '已钉选' : '钉选为目标')}
@@ -135,7 +135,7 @@ export function EndingDetail({ slug }: { slug: string }) {
       <div className="ending-grid">
         <div className="ending-main">
           {plan.steps.length > 0 && (
-            <Panel title={t('怎么走')} aside={<span className="count">{t(`${plan.done}／${plan.total} 步`)}</span>}>
+            <Panel className="p-steps" title={t('怎么走')} aside={<span className="count">{t(`${plan.done}／${plan.total} 步`)}</span>}>
               <StepList steps={plan.steps} openFirst showRoute />
             </Panel>
           )}
@@ -151,7 +151,7 @@ export function EndingDetail({ slug }: { slug: string }) {
         </div>
         <div className="ending-side">
           {v.reqs.length > 0 && (
-            <Panel title={t('条件')} aside={stateReqs.length > 0 ? <span className="count">{t(`已满足 ${v.met}／${v.total}`)}</span> : undefined}>
+            <Panel className="p-reqs" title={t('条件')} aside={stateReqs.length > 0 ? <span className="count">{t(`已满足 ${v.met}／${v.total}`)}</span> : undefined}>
               {stateReqs.length > 0 && (
                 <ul className="reqs">
                   {stateReqs.map((r, i) => (

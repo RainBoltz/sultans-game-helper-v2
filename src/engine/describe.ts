@@ -1,7 +1,7 @@
 import type { CmpOp, Cond, CoreData, Difficulty } from './types';
 
 const OP: Record<CmpOp, string> = { '>=': '≥', '>': '＞', '<=': '≤', '<': '＜', '==': '＝', '!=': '≠' };
-export const DIFFICULTY_NAME: Record<Difficulty, string> = { easy: '梅姬（简单）', normal: '哈桑（普通）', hard: '女术士（困难）' };
+export const DIFFICULTY_NAME: Record<Difficulty, string> = { easy: '简单', normal: '中等', hard: '困难（女术士）' };
 
 type Names = Pick<CoreData, 'milestones' | 'facts'>;
 

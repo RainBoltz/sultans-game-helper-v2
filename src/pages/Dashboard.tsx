@@ -164,7 +164,7 @@ function Target({ r, d }: { r: EndingResult; d: Derived }) {
       <div className="target-head">
         <TierBadge tier={r.ending.tier} />
         <EndingLink name={r.ending.name} className="target-name" />
-        <StatusPill status={status} />
+        <StatusPill status={status} risk={r.ending.tier === '失败'} />
         <button type="button" className="icon-btn on" title={t('取消钉选')} onClick={() => togglePinned(r.ending.name)}>
           <Icon name="star" />
         </button>
@@ -172,7 +172,6 @@ function Target({ r, d }: { r: EndingResult; d: Derived }) {
       {status === 'blocked' ? (
         <p className="blockers">
           <Icon name="x" />
-          {t('卡在：')}
           {r.best.blockers.map((b) => t(b)).join('；')}
         </p>
       ) : (

@@ -26,7 +26,7 @@ export function BasicsEditor() {
       </div>
       <div className="field">
         <label className="field-label" htmlFor="f-day">{t('现在是第几天')}</label>
-        <Stepper id="f-day" value={s.day ?? 1} min={1} max={400} onChange={(v) => update((x) => patch(x, { day: v }))} />
+        <Stepper id="f-day" value={s.day ?? 1} unset={s.day == null} min={1} max={400} onChange={(v) => update((x) => patch(x, { day: v }))} />
         <small>{s.day == null ? t('还没填：与天数有关的结局先当作来得及。') : t('画面左上角的回合数。')}</small>
       </div>
     </div>
@@ -161,6 +161,8 @@ export function DeckEditor() {
   );
 }
 
+const PEOPLE = [...DATA.chars].sort((a, b) => Number(b.name === '主角') - Number(a.name === '主角'));
+
 export function PeopleEditor() {
   const t = useT();
   const s = useGame();
@@ -168,7 +170,7 @@ export function PeopleEditor() {
     <div>
       <p className="hint">{t('只列出会影响结局判定的角色。没有特别标记的角色一律当作还活着、之后还能入队。')}</p>
       <ul className="people">
-        {DATA.chars.map((c) => {
+        {PEOPLE.map((c) => {
           const cur = s.chars[c.name];
           const dead = cur?.status === 'dead';
           return (

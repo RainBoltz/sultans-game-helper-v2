@@ -485,6 +485,11 @@ button {
   min-width: 0;
   scroll-margin-top: 70px;
 }
+.panel > .seg,
+.panel > .btn,
+.panel > .confirm {
+  align-self: flex-start;
+}
 .panel-head {
   display: flex;
   align-items: baseline;
@@ -722,6 +727,10 @@ button {
 .pill-ready {
   background: var(--good-soft);
   color: var(--good);
+}
+.pill-ready.pill-risk {
+  background: var(--warn-soft);
+  color: var(--warn);
 }
 .pill-open {
   background: var(--info-soft);
@@ -1186,6 +1195,7 @@ textarea {
   font-size: 13px;
   text-align: left;
   white-space: nowrap;
+  vertical-align: bottom;
 }
 .rank-head {
   text-align: center !important;
@@ -1661,7 +1671,9 @@ textarea {
   gap: 12px;
   justify-content: space-between;
   padding: 12px 0;
-  background: linear-gradient(transparent, var(--bg) 30%);
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  z-index: 5;
 }
 .wizard-count {
   font-size: 13px;
@@ -1676,6 +1688,7 @@ textarea {
 .shop-list {
   display: grid;
   gap: 6px;
+  margin-top: 10px;
 }
 .shop-list li {
   display: grid;
@@ -1716,18 +1729,17 @@ textarea {
 }
 .people {
   display: grid;
-  gap: 2px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 470px), 1fr));
+  gap: 0 28px;
+  margin-top: 8px;
 }
 .people li {
   display: grid;
-  grid-template-columns: 6.5em auto 1fr;
-  gap: 6px 14px;
+  grid-template-columns: 5.5em auto 1fr;
+  gap: 6px 12px;
   align-items: center;
-  padding: 7px 8px;
-  border-radius: 8px;
-}
-.people li:nth-child(odd) {
-  background: var(--raised);
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--line);
 }
 .people li.dead .person-name {
   text-decoration: line-through;
@@ -1805,10 +1817,18 @@ textarea {
 }
 .group-jump {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-  scrollbar-width: thin;
+}
+@media (max-width: 979px) {
+  .group-jump {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+    margin-inline: -16px;
+    padding-inline: 16px;
+  }
 }
 .group-jump a {
   display: inline-flex;
@@ -1870,6 +1890,9 @@ textarea {
 .ecard-ready {
   border-left-color: var(--good);
 }
+.ecard-ready.ecard-risk {
+  border-left-color: var(--warn);
+}
 .ecard-blocked {
   border-left-color: var(--bad);
   background: none;
@@ -1913,6 +1936,30 @@ textarea {
 }
 .ecard-blocked .ecard-how {
   color: var(--bad);
+}
+.ecard-fruit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  align-items: baseline;
+}
+.ecard-fruit > .muted {
+  flex-basis: 100%;
+}
+.ecard-fruit > span:nth-child(2) {
+  color: var(--ink);
+}
+.ecard-fruit em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--muted);
+  margin: 0 4px 0 8px;
+}
+.ecard-fruit em:first-child {
+  margin-left: 0;
+}
+.ecard-fruit b {
+  font-size: 12px;
 }
 .ecard-how .icon {
   margin-right: 4px;
@@ -1998,11 +2045,26 @@ textarea {
   min-width: 0;
 }
 @media (max-width: 1100px) {
+  /* one column: conditions first, then the plan, then everything else */
   .ending-grid {
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
   }
+  .ending-main,
   .ending-side {
-    order: -1;
+    display: contents;
+  }
+  .ending-grid .panel {
+    order: 4;
+  }
+  .ending-grid .p-reqs {
+    order: 1;
+  }
+  .ending-grid .p-steps {
+    order: 2;
+  }
+  .ending-grid .p-avoid {
+    order: 3;
   }
 }
 .reqs {
@@ -2313,11 +2375,11 @@ textarea {
   .req-detail {
     margin-left: 0;
   }
-  .step-head {
-    flex-wrap: wrap;
+  .panel {
+    padding: 16px 14px 18px;
   }
-  .step-title {
-    flex-basis: calc(100% - 80px);
+  .step-head {
+    gap: 8px;
   }
 }
 
@@ -2504,6 +2566,11 @@ textarea {
 }
 .mini-endings {
   display: grid;
+  max-height: 440px;
+  overflow-y: auto;
+  margin-right: -8px;
+  padding-right: 8px;
+  scrollbar-width: thin;
 }
 .mini-ending {
   display: flex;

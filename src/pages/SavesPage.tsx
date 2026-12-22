@@ -155,7 +155,7 @@ export function SavesPage() {
 
       <Panel title={t('结局收集')}>
         <p>{t(`已标记收集 ${got}／${DATA.endings.length} 个结局。收集纪录跨存档共用。`)}</p>
-        <ConfirmButton label="清除全部资料" confirm="会删除所有存档与收集纪录，确定吗？" onConfirm={resetAll} />
+        <ConfirmButton label="清除全部资料" confirm="会删除所有存档与收集纪录，确定吗？" className="btn" onConfirm={resetAll} />
       </Panel>
 
       <Panel title={t('关于这个网站')}>

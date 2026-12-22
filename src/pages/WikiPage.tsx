@@ -138,7 +138,7 @@ export function WikiPage({ slug }: { slug: string }) {
         <p className="samples">
           {t('试试：')}
           {SAMPLES.map((s) => (
-            <button key={s} type="button" className="chip chip-link" onClick={() => setQ(s)}>{t(s)}</button>
+            <button key={s} type="button" className="chip chip-link" onClick={() => setQ(t(s))}>{t(s)}</button>
           ))}
         </p>
       )}

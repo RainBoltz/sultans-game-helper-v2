@@ -401,6 +401,8 @@ def build_sultan_solutions(ctx):
             h = plain(head, typ)
             if "介绍" in h:
                 intro = ctx.rich(body, typ)
+                # the page opens with flavour quotes from the game; keep the rules only
+                intro = "\n".join(x for x in intro.split("\n") if x.strip() and x.strip()[0] not in "“\"「")
             m = re.match(r"(黄金|白银|青铜|岩石)", h)
             if m and level >= 3:
                 cur = RANKS[m.group(1)]

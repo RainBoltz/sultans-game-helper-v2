@@ -45,8 +45,8 @@ export function evalVariant(ev: Evaluator, variant: EndingVariant, index = 0): V
   const reqs = variant.requires.map((req) => ({ req, truth: ev.eval(req.cond) }));
   const avoids = variant.avoid.map((rule) => ({ rule, truth: rule.cond ? ev.eval(rule.cond) : ('later' as Truth) }));
   const blockers = [
-    ...reqs.filter((r) => r.truth === 'never').map((r) => r.req.label),
-    ...avoids.filter((a) => a.truth === 'yes').map((a) => a.rule.label),
+    ...reqs.filter((r) => r.truth === 'never').map((r) => `已做不到：${r.req.label}`),
+    ...avoids.filter((a) => a.truth === 'yes').map((a) => `已经发生：${a.rule.label}`),
   ];
   const warnings = avoids.filter((a) => a.truth === 'now').map((a) => a.rule.label);
   const checkable = reqs.filter((r) => r.req.kind === 'state');

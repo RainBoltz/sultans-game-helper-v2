@@ -366,7 +366,23 @@ fs.writeFileSync(path.join(pubDir, 'redirects.json'), JSON.stringify(redirects))
 
 /* ------------------------------------------------------------------ Simplified → Traditional table */
 
-const toTW = OpenCC.Converter({ from: 'cn', to: 'tw' });
+const openccTW = OpenCC.Converter({ from: 'cn', to: 'tw' });
+/**
+ * OpenCC splits some of the game's wording at the wrong place (已经折断 → 已經摺斷, 征服卡 → 徵服卡, N 天后 → 天后…).
+ * These replacements, applied to its output, were collected by reading every suspicious conversion in the corpus;
+ * 台 and 娘 are simply the forms people in Taiwan write.
+ */
+const TW_FIXES: [string, string][] = [
+  ['已經摺', '已經折'], ['手摺半', '手折半'], ['徵服', '征服'], ['出徵', '出征'], ['孃', '娘'],
+  ['天后', '天後'], ['大王后續', '大王後續'], ['乙太后', '乙太後'],
+  ['最多隻能', '最多只能'], ['要是隻有', '要是只有'], ['還是隻給', '還是只給'], ['回答隻影響', '回答只影響'],
+  ['沒有隻放入', '沒有只放入'], ['一隻只', '一隻隻'], ['大小隻看', '大小只看'], ['無首隻存在', '無首只存在'], ['不單隻', '不單只'],
+  ['號角里', '號角裡'], ['溫柔鄉里', '溫柔鄉裡'], ['岔路里', '岔路裡'],
+  ['重復', '重複'], ['復制', '複製'], ['更復雜', '更複雜'], ['制造', '製造'],
+  ['神明瞭', '神明了'], ['道明瞭', '道明了'], ['拉麵前', '拉面前'], ['乾點好事', '幹點好事'], ['新發型', '新髮型'],
+  ['大陸游歷', '大陸遊歷'], ['依拉昇金', '依拉升金'], ['“徵”', '“征”'], ['徵旗', '征旗'], ['臺', '台'], ['絃', '弦'],
+];
+const toTW = (s: string): string => TW_FIXES.reduce((acc, [a, b]) => (acc.includes(a) ? acc.split(a).join(b) : acc), openccTW(s));
 const CJK = /[\u3400-\u9fff]+/g;
 const corpus = new Set<string>();
 const addText = (s: string) => {

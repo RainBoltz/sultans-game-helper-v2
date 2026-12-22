@@ -1,4 +1,4 @@
-import { alive, all, card, day, dead, difficulty, need, shop, stat, tag, type EndingDef, type RouteFile } from '../dsl';
+import { alive, card, day, dead, difficulty, need, shop, stat, tag, type EndingDef, type RouteFile } from '../dsl';
 import type { Cond, Requirement } from '../../src/engine/types';
 
 function fail(name: string, how: string, requires: (Cond | Requirement)[] = [], tips: string[] = [], sources: string[] = []): EndingDef {
@@ -24,7 +24,7 @@ const route: RouteFile = {
     ]),
     fail('明日复明日', '只能在新手教程中触发：不按指引折卡，直接点击「下一天」。', [need('仍在新手教程阶段（第 1 天）', day('<=', 1))]),
     fail('再见了狗苏丹', '任何阶段在菜单中选择「提前结算本局游戏」。'),
-    fail('跌落', '女术士难度下，「维持家业」屡次失败，信誉清零。', [need('难度为女术士（困难）', difficulty('hard'))], [
+    fail('跌落', '女术士难度下，「维持家业」屡次失败，信誉清零。', [need('难度为困难（女术士）', difficulty('hard'))], [
       '每 5 天出现一次「维持家业」，第一次出现时生成 3 张信誉；每失败一次失去 1 张。',
     ], ['信誉']),
     fail('嫌隙丛生', '没有在限定时间内消除「苏丹的猜忌」。', [], [
@@ -73,7 +73,7 @@ const route: RouteFile = {
       trigger: '抽到的每张苏丹卡都有倒计时。',
       deadline: '7 天（女术士难度 5 天）',
       consequence: '归零时没有折断 → 期限已至。',
-      fix: '在「苏丹卡」页查这张卡当前可用的解法；每周可以调换 1 次（梅姬难度 3 次）。',
+      fix: '在「苏丹卡」页查这张卡当前可用的解法；每周可以调换 1 次（简单难度 3 次）。',
       wiki: '游戏难度',
       endings: ['期限已至'],
     },
@@ -93,7 +93,6 @@ const route: RouteFile = {
       consequence: '累积过多 → 永恒之梦。',
       fix: '把不满拖入俺寻思，用礼物、陪伴等仪式消除。',
       wiki: '梅姬',
-      when: alive('梅姬'),
       endings: ['永恒之梦'],
     },
     {
@@ -113,7 +112,6 @@ const route: RouteFile = {
       consequence: '在消除任意苏丹卡之前使用纵欲卡 → 因欺骗苏丹被处死（无名人之死）。',
       fix: '先折一张别的苏丹卡再碰纵欲卡。逃亡线的「出发！」例外，可以安全放入纵欲卡。',
       wiki: '苏丹的猜忌',
-      when: all(card('纵欲')),
       endings: ['无名人之死'],
     },
   ],

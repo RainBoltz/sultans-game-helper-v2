@@ -21,11 +21,11 @@ function EndingCard({ r, d, collected }: { r: EndingResult; d: Derived; collecte
   const v = r.best;
   const detail = status === 'open' && v.total > 0 ? `${v.met}/${v.total}` : undefined;
   return (
-    <li className={'ecard ecard-' + status + (collected ? ' collected' : '')}>
+    <li className={'ecard ecard-' + status + (r.ending.tier === '失败' ? ' ecard-risk' : '') + (collected ? ' collected' : '')}>
       <Link to={href('ending', endingSlug(r.ending))} className="ecard-link">
         <span className="ecard-top">
           <TierBadge tier={r.ending.tier} />
-          <StatusPill status={status} detail={detail} />
+          <StatusPill status={status} detail={detail} risk={r.ending.tier === '失败'} />
         </span>
         <span className="ecard-name">{t(r.ending.name)}</span>
         <span className="ecard-how">
@@ -35,6 +35,17 @@ function EndingCard({ r, d, collected }: { r: EndingResult; d: Derived; collecte
               {t(v.blockers[0] ?? '')}
               {r.variants.length > 1 && t(`（${r.variants.length} 种走法都不行）`)}
             </>
+          ) : v.variant.fruit ? (
+            <span className="ecard-fruit">
+              <span className="muted">{t(v.variant.fruit.legit.join('／'))}</span>
+              <span>
+                <em>{t('苏丹')}</em>
+                {t(v.variant.fruit.sultan)}
+                <em>{t('宰相')}</em>
+                {t(v.variant.fruit.vizier === '*' ? '任意' : v.variant.fruit.vizier)}
+              </span>
+              {v.variant.fruit.lean && <b className={'lean-' + v.variant.fruit.lean}>{t(v.variant.fruit.lean)}</b>}
+            </span>
           ) : (
             t(v.variant.how)
           )}

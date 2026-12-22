@@ -76,7 +76,7 @@ export function RouteDetail({ slug }: { slug: string }) {
       <div className="ending-grid">
         <div className="ending-main">
           {steps.length > 0 && (
-            <Panel title={t('关键步骤')} aside={<span className="count">{done}／{steps.length}</span>}>
+            <Panel className="p-steps" title={t('关键步骤')} aside={<span className="count">{done}／{steps.length}</span>}>
               <p className="hint">{t('勾选已经完成的；点标题看做法、时限、风险与相关仪式。')}</p>
               <StepList steps={steps} />
             </Panel>
@@ -99,14 +99,14 @@ export function RouteDetail({ slug }: { slug: string }) {
                   <Link to={href('ending', endingSlug(r.ending))} className="mini-ending">
                     <TierBadge tier={r.ending.tier} />
                     <span>{t(r.ending.name)}</span>
-                    <StatusPill status={displayStatus(r)} />
+                    <StatusPill status={displayStatus(r)} risk={r.ending.tier === '失败'} />
                   </Link>
                 </li>
               ))}
             </ul>
           </Panel>
           {hazards.length > 0 && (
-            <Panel title={t('这条路线的风险')}>
+            <Panel className="p-avoid" title={t('这条路线的风险')}>
               <ul className="hazards">
                 {hazards.map(({ hazard, active }) => (
                   <li key={hazard.id} className={'hazard' + (active ? ' active' : '')}>

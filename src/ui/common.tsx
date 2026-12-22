@@ -128,10 +128,11 @@ export function TierBadge({ tier }: { tier: Tier }) {
 }
 
 export const STATUS_LABEL: Record<DisplayStatus, string> = { ready: '条件已齐', open: '可达成', blocked: '已无缘', anytime: '随时可能' };
-export function StatusPill({ status, detail }: { status: DisplayStatus; detail?: string }) {
+/** `risk`: the ending is a failure, so "ready" is a warning rather than good news. */
+export function StatusPill({ status, detail, risk }: { status: DisplayStatus; detail?: string; risk?: boolean }) {
   const t = useT();
   return (
-    <span className={'pill pill-' + status}>
+    <span className={'pill pill-' + status + (risk && status === 'ready' ? ' pill-risk' : '')}>
       <i className="dot" />
       {t(STATUS_LABEL[status])}
       {detail && <b>{detail}</b>}
@@ -147,26 +148,28 @@ export function TruthMark({ truth, plan }: { truth: Truth; plan?: boolean }) {
   return <span className="mark mark-todo" title={t('还没满足')} />;
 }
 
-export function Stepper(props: { value: number; onChange: (v: number) => void; min?: number; max?: number; id?: string; label?: string; step?: number }) {
-  const { value, onChange, min = 0, max = 999, step = 1 } = props;
+export function Stepper(props: { value: number; onChange: (v: number) => void; min?: number; max?: number; id?: string; label?: string; step?: number; unset?: boolean }) {
+  const { value, onChange, min = 0, max = 999, step = 1, unset = false } = props;
+  const t = useT();
   const clamp = (v: number) => Math.max(min, Math.min(max, Math.round(v)));
   return (
     <span className="stepper">
-      <button type="button" onClick={() => onChange(clamp(value - step))} disabled={value <= min} aria-label="−">
+      <button type="button" onClick={() => onChange(clamp(value - step))} disabled={unset || value <= min} aria-label="−">
         <Icon name="minus" />
       </button>
       <input
         id={props.id}
-        aria-label={props.label}
+        aria-label={props.label ? t(props.label) : undefined}
         inputMode="numeric"
-        value={String(value)}
+        value={unset ? '' : String(value)}
+        placeholder={unset ? '?' : undefined}
         onChange={(e) => {
           const v = parseInt(e.target.value.replace(/[^\d-]/g, ''), 10);
           onChange(Number.isFinite(v) ? clamp(v) : min);
         }}
         onFocus={(e) => e.target.select()}
       />
-      <button type="button" onClick={() => onChange(clamp(value + step))} disabled={value >= max} aria-label="+">
+      <button type="button" onClick={() => onChange(unset ? clamp(value) : clamp(value + step))} disabled={!unset && value >= max} aria-label="+">
         <Icon name="plus" />
       </button>
     </span>
