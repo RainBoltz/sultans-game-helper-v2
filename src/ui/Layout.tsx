@@ -1,9 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DATA } from '../app/data';
-import { useDerived } from '../app/derive';
+import { isVictory, useDerived, type Derived } from '../app/derive';
 import { href, type Route } from '../app/router';
-import { dismissToast, setSettings, undo, useSettings, useStorageOk, useToast } from '../app/store';
-import { Icon, Link, WikiLink, useT } from './common';
+import { dismissToast, setSettings, undo, useApp, useSettings, useStorageOk, useToast } from '../app/store';
+import { EndingLink, Icon, Link, WikiLink, useT } from './common';
 
 const NAV = [
   { name: 'home', label: '现况', icon: 'home', match: ['home', 'setup'] },
@@ -27,6 +27,55 @@ function LangToggle() {
   );
 }
 
+interface Impact {
+  lost: string[];
+  back: string[];
+}
+
+/** What the last change did to the reachable victory endings of the current run. */
+function useImpact(d: Derived, saveId: string): [Impact | null, () => void] {
+  const prev = useRef<{ save: string; blocked: Set<string> } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const [impact, setImpact] = useState<Impact | null>(null);
+  useEffect(() => {
+    const blocked = new Set(d.results.filter((r) => isVictory(r.ending) && r.status === 'blocked').map((r) => r.ending.name));
+    const p = prev.current;
+    prev.current = { save: saveId, blocked };
+    if (!p || p.save !== saveId) {
+      setImpact(null);
+      return;
+    }
+    const lost = [...blocked].filter((n) => !p.blocked.has(n));
+    const back = [...p.blocked].filter((n) => !blocked.has(n));
+    if (!lost.length && !back.length) return;
+    setImpact({ lost, back });
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setImpact(null), 10000);
+  }, [d, saveId]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return [impact, () => setImpact(null)];
+}
+
+function ImpactLine({ names, tone, text }: { names: string[]; tone: 'lost' | 'back'; text: string }) {
+  const t = useT();
+  if (!names.length) return null;
+  return (
+    <p className={'impact-' + tone}>
+      <Icon name={tone === 'lost' ? 'x' : 'check'} />
+      <span>
+        {t(text)}
+        {names.slice(0, 4).map((n, i) => (
+          <span key={n}>
+            {i > 0 && '、'}
+            <EndingLink name={n} />
+          </span>
+        ))}
+        {names.length > 4 && t(' 等')}
+      </span>
+    </p>
+  );
+}
+
 export function Layout({ route, children }: { route: Route; children: ReactNode }) {
   const t = useT();
   const d = useDerived();
@@ -34,6 +83,7 @@ export function Layout({ route, children }: { route: Route; children: ReactNode 
   const toast = useToast();
   const storageOk = useStorageOk();
   const [more, setMore] = useState(false);
+  const [impact, dismissImpact] = useImpact(d, useApp().active);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -142,20 +192,33 @@ export function Layout({ route, children }: { route: Route; children: ReactNode 
         </div>
       )}
 
-      {toast && (
-        <div className="toast" role="status" key={toast.id}>
-          <span>{t(toast.text)}</span>
-          {toast.undo && (
-            <button type="button" className="btn btn-mini" onClick={undo}>
-              <Icon name="undo" />
-              {t('复原')}
+      <div className="toasts">
+        {impact && (
+          <div className="impact" role="status">
+            <div>
+              <ImpactLine names={impact.lost} tone="lost" text={impact.lost.length > 1 ? `这个改动让 ${impact.lost.length} 个胜利结局无缘：` : '这个改动让一个胜利结局无缘：'} />
+              <ImpactLine names={impact.back} tone="back" text="重新走得到：" />
+            </div>
+            <button type="button" className="icon-btn" aria-label={t('关闭')} onClick={dismissImpact}>
+              <Icon name="x" />
             </button>
-          )}
-          <button type="button" className="icon-btn" aria-label={t('关闭')} onClick={dismissToast}>
-            <Icon name="x" />
-          </button>
-        </div>
-      )}
+          </div>
+        )}
+        {toast && (
+          <div className="toast" role="status" key={toast.id}>
+            <span>{t(toast.text)}</span>
+            {toast.undo && (
+              <button type="button" className="btn btn-mini" onClick={undo}>
+                <Icon name="undo" />
+                {t('复原')}
+              </button>
+            )}
+            <button type="button" className="icon-btn" aria-label={t('关闭')} onClick={dismissToast}>
+              <Icon name="x" />
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

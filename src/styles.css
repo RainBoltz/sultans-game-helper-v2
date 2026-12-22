@@ -1055,23 +1055,69 @@ textarea {
 .banner-info > .icon {
   color: var(--info);
 }
-.toast {
+.toasts {
   position: fixed;
   left: 50%;
   bottom: 24px;
   transform: translateX(-50%);
   z-index: 50;
   display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: min(600px, calc(100vw - 24px));
+  pointer-events: none;
+}
+.toasts > * {
+  pointer-events: auto;
+}
+.toast,
+.impact {
+  display: flex;
   align-items: center;
   gap: 10px;
-  max-width: min(560px, calc(100vw - 24px));
+  max-width: 100%;
   padding: 9px 10px 9px 16px;
   border-radius: 10px;
-  background: var(--ink);
-  color: var(--bg);
   box-shadow: var(--shadow);
   font-size: 13.5px;
   animation: rise 0.18s ease-out;
+}
+.toast {
+  background: var(--ink);
+  color: var(--bg);
+}
+.impact {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  align-items: flex-start;
+}
+.impact > div {
+  display: grid;
+  gap: 4px;
+}
+.impact p {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.impact .icon {
+  transform: translateY(2px);
+}
+.impact-lost,
+.impact-lost .icon {
+  color: var(--bad);
+}
+.impact-back,
+.impact-back .icon {
+  color: var(--good);
+}
+.impact .inlink {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-weight: 600;
 }
 .toast .btn {
   background: none;
@@ -1089,11 +1135,11 @@ textarea {
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translate(-50%, 8px);
+    transform: translateY(8px);
   }
 }
 @media (max-width: 979px) {
-  .toast {
+  .toasts {
     bottom: 76px;
   }
 }
