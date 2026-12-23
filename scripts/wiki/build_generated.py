@@ -73,21 +73,34 @@ def build_cards(ctx):
 
 
 # ---------------------------------------------------------------- rites & events
-SLOT_RX = re.compile(r"^(吸入|需要|需求|可选|敌人)\s*(\d+)?(?:\s*-\s*(\d+))?$")
+# A slot parameter is a kind followed by the slot number(s) it describes.  One parameter often stands for several
+# slots at once, written every way an editor could think of: 需要4～6, 可选2、5、8, 吸入1，2，3, 可选6,8, 可选1/3/5/7,
+# 吸入1~4各, 可选3（若s5为空）.  Whatever follows the kind is kept as the slot label; its description is the
+# 描述 parameter with the same suffix.
+SLOT_RX = re.compile(r"^(吸入|需要|需求|可选|敌人)\s*(.*)$")
 
 
-def parse_slots(ctx, src, page):
-    _, _, named = parse_template(src)
+def slot_label(rest):
+    """The number part of a slot parameter, written one way: 2、5、8 for lists and 4～6 for ranges."""
+    s = re.sub(r"\s+", "", rest)
+    s = re.sub(r"(?<=\d)[,，/](?=\d)", "、", s)
+    return re.sub(r"(?<=\d)[~-](?=s?\d)", "～", s)
+
+
+def parse_slots(ctx, named, page, numbered_only=False):
+    """Slots among the parameters of one template call (`named`, in the order they were written)."""
     slots = []
-    for k, v in named.items():
+    for pos, (k, v) in enumerate(named.items()):
         m = SLOT_RX.match(k)
         if not m or not v.strip():
             continue
-        kind, a, b = m.group(1), m.group(2), m.group(3)
-        key = (a or "") + ("-" + b if b else "")
-        desc = named.get("描述" + key, "")
-        slots.append({"k": "需要" if kind == "需求" else kind, "n": key, "v": clip(ctx.rich(v, page), 400),
-                      "d": clip(ctx.rich(desc, page), 400), "_o": int(a or 0)})
+        kind, rest = m.group(1), m.group(2).strip()
+        if numbered_only and not re.match(r"\d", rest):
+            continue
+        first = re.match(r"\d+", rest)
+        desc = named.get("描述" + rest, "") or named.get("描述" + re.sub(r"\s+", "", rest), "")
+        slots.append({"k": "需要" if kind == "需求" else kind, "n": slot_label(rest), "v": clip(ctx.rich(v, page), 400),
+                      "d": clip(ctx.rich(desc, page), 400), "_o": (int(first.group(0)) if first else 0, pos)})
     slots.sort(key=lambda s: s["_o"])
     for s in slots:
         del s["_o"]
@@ -107,6 +120,12 @@ def numbered(named, prefix):
     return out
 
 
+def qualifier(ctx, extra, page):
+    """What follows the number in a parameter name, 检定2（放入奢靡卡） or 提示4（未押注）, as a prefix in brackets."""
+    text = ctx.rich(extra.strip().strip("（）()、，,"), page)
+    return f"（{text}）" if text else ""
+
+
 def rite_from_template(ctx, src, page, heading):
     name, _, named = parse_template(src)
     rid = named.get("id") or named.get("仪式id") or named.get("ID") or ""
@@ -120,20 +139,26 @@ def rite_from_template(ctx, src, page, heading):
         v = ctx.rich(named.get(key, ""), page)
         if v:
             rec[out] = clip(v, n)
-    tips = [clip(ctx.rich(v, page) if not extra else f"（{extra.strip('（）')}）" + ctx.rich(v, page), 600) for _, extra, v in numbered(named, "提示")]
+    # 附录 is where editors put what the game does not say: who may skip a check, what closes another line
+    extra_note = ctx.rich(named.get("附录", ""), page)
+    if extra_note:
+        rec["note"] = clip("\n".join(x for x in (rec.get("note", ""), extra_note) if x), 2500)
+    tips = [clip(qualifier(ctx, extra, page) + ctx.rich(v, page), 600) for _, extra, v in numbered(named, "提示")]
     cond_tips = [clip("开启条件：" + ctx.rich(v, page), 600) for _, _, v in numbered(named, "开启条件")]
     if tips or cond_tips:
         rec["tips"] = [t for t in tips + cond_tips if t]
     slot_src = named.get("槽位信息", "")
     slots = []
     for _, i, j in iter_templates(slot_src, ["复杂仪式槽位信息模板"]):
-        slots += parse_slots(ctx, slot_src[i:j], page)
+        slots += parse_slots(ctx, parse_template(slot_src[i:j])[2], page)
+    if not slots:  # a few rites list their numbered slots straight in the rite template
+        slots += parse_slots(ctx, named, page, numbered_only=True)
     for kind in ["吸入", "需求", "可选"]:  # old flat style
         if named.get(kind, "").strip():
             slots.append({"k": "需要" if kind == "需求" else kind, "n": "", "v": clip(ctx.rich(named[kind], page), 600)})
     if slots:
         rec["slots"] = slots
-    checks = [clip((f"（{extra.strip('（）()')}）" if extra else "") + ctx.rich(v, page), 600) for _, extra, v in numbered(named, "检定")]
+    checks = [clip(qualifier(ctx, extra, page) + ctx.rich(v, page), 600) for _, extra, v in numbered(named, "检定")]
     checks = [c for c in checks if c and c not in ("无", "无检定")]
     if checks:
         rec["checks"] = checks
@@ -177,7 +202,7 @@ def complex_rites(ctx, page, text):
             rec["tips"] = tips
         slots = []
         for _, a, b in iter_templates(body, ["复杂仪式槽位信息模板"]):
-            slots = parse_slots(ctx, body[a:b], page)
+            slots = parse_slots(ctx, parse_template(body[a:b])[2], page)
             break
         if slots:
             rec["slots"] = slots

@@ -101,6 +101,9 @@ def parse_template(src):
     pos, named = [], {}
     for p in parts[1:]:
         m = re.match(r"\s*([^=\[\]{}<>\n]{1,40}?)\s*=(.*)$", p, flags=re.S)
+        if not m:
+            # 检定1（放入[[奢靡|…]]）=… : the qualifier after a parameter name may itself hold links
+            m = re.match(r"\s*([^\W\d_]{1,8}\d*\s*[（(][^=\n]{1,80}?[）)])\s*=(.*)$", p, flags=re.S)
         if m:
             named[m.group(1).strip()] = m.group(2).strip()
         else:
