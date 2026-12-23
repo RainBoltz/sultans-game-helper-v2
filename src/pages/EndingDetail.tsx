@@ -84,7 +84,7 @@ export function EndingDetail({ slug }: { slug: string }) {
       </p>
       <header className="ending-head">
         <div className="ending-title">
-          <TierBadge tier={ending.tier} />
+          <TierBadge tier={v.variant.tier ?? ending.tier} />
           <h1>{t(ending.name)}</h1>
         </div>
         <div className="ending-actions">
@@ -214,7 +214,7 @@ export function EndingDetail({ slug }: { slug: string }) {
             <ul className="wikicond">
               {ending.wikiCond.map((w, i) => (
                 <li key={i}>
-                  {w.label && <b>{t(w.label)}</b>}
+                  {w.label && <b>{t(w.label + (ending.wikiCond.some((x) => x.tier) ? `（${w.tier ?? ending.tier}）` : ''))}</b>}
                   <Rich text={w.cond} />
                 </li>
               ))}

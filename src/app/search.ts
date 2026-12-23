@@ -116,7 +116,7 @@ export function plain(s: string): string {
 export function endingText(e: Ending, extra: string[] = []): string {
   const parts: string[] = [e.name, e.tier, ...extra];
   for (const v of e.variants) {
-    parts.push(v.label ?? '', v.how, ...v.requires.map((r) => r.label), ...v.avoid.map((a) => a.label), ...v.tips);
+    parts.push(v.label ?? '', v.tier ?? '', v.how, ...v.requires.map((r) => r.label), ...v.avoid.map((a) => a.label), ...v.tips);
     if (v.fruit) parts.push(v.fruit.legit.join('\n'), v.fruit.sultan, v.fruit.vizier, v.fruit.lean ?? '');
   }
   for (const w of e.wikiCond) parts.push(w.label ?? '', w.cond);

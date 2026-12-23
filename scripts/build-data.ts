@@ -37,7 +37,7 @@ interface GenEnding {
   name: string;
   tier: Tier;
   ids: number[];
-  variants: { label: string | null; cond: string }[];
+  variants: { label: string | null; cond: string; tier?: Tier }[];
 }
 interface GenRite {
   id: number | string | null;
@@ -207,6 +207,7 @@ function ruleVariant(rule: FruitRule): VariantDef {
     steps: dragonHead ? DRAGON_CHAIN : [...legitSteps, ...REBEL_CHAIN],
     tips,
     sources: ['果实', '阶梯', '结局路线'],
+    ...(rule.variant ? { wikiVariant: rule.variant } : {}),
     fruit: { legit: rule.legit, sultan: rule.sultan, vizier: rule.vizier, lean: rule.lean === '*' ? null : rule.lean, ...(rule.promote ? { promote: rule.promote } : {}) },
   };
 }
@@ -225,10 +226,27 @@ for (const rule of fruit.rules) {
   if (!routeOfEnding.has(rule.ending)) routeOfEnding.set(rule.ending, rule.legit.includes('火龙头颅') ? '屠龙' : '造反');
 }
 
+for (const rule of fruit.rules) {
+  if (!rule.variant) continue;
+  const g = genEndings.find((x) => x.name === rule.ending);
+  const tier = g?.variants.find((w) => w.label === rule.variant)?.tier;
+  if (g && tier && tier !== g.tier) rule.tier = tier;
+}
+
 const endings: Ending[] = [];
 for (const g of genEndings) {
   const def = authored.get(g.name);
   if (!def) warn.push(`no authored data for ending ${g.name}`);
+  // a page that rates its 差分 apart (人之国: 大胜 with 芮尔, 小胜 with 阿里木) passes the rating on to the matching variant
+  const rated = new Map(g.variants.filter((w) => w.label && w.tier && w.tier !== g.tier).map((w) => [w.label as string, w.tier as Tier]));
+  const variants = (def?.variants ?? []).map((v) => {
+    const tier = v.wikiVariant ? rated.get(v.wikiVariant) : undefined;
+    if (v.wikiVariant && !g.variants.some((w) => w.label === v.wikiVariant)) problems.push(`ending ${g.name}: the wiki page has no ${v.wikiVariant}`);
+    return { ...toVariant(v), ...(tier ? { tier } : {}) };
+  });
+  for (const [label] of rated) {
+    if (!(def?.variants ?? []).some((v) => v.wikiVariant === label)) problems.push(`ending ${g.name}: ${label} has a tier of its own but no variant is tied to it`);
+  }
   endings.push({
     name: g.name,
     tier: g.tier,
@@ -236,7 +254,7 @@ for (const g of genEndings) {
     route: routeOfEnding.get(g.name) ?? '其他',
     ids: g.ids,
     wikiCond: g.variants,
-    variants: (def?.variants ?? []).map(toVariant),
+    variants,
   });
 }
 for (const name of authored.keys()) if (!genEndings.some((g) => g.name === name)) problems.push(`authored ending not on the wiki: ${name}`);

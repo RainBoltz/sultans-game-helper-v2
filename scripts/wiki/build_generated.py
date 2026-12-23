@@ -529,15 +529,18 @@ def build_endings(ctx):
         tier = "大胜" if "分类:大胜结局" in cats else "小胜" if "分类:小胜结局" in cats else "失败" if "分类:失败结局" in cats else "其他"
         if "分类:大胜结局" in cats and "分类:小胜结局" in cats:
             tier = "大胜"
-        variants, cur = [], None
+        variants, cur, cur_tier = [], None, None
         for level, head, body in sections(r.get("text", "")):
             h = plain(head, page)
             if h.startswith("结局差分") or h.startswith("差分"):
                 cur = h
+                # a page in two tier categories says under each variant which one it is ("* 小胜结局")
+                m = re.search(r"^\*?\s*(大胜|小胜|失败)结局\s*$", body, flags=re.M)
+                cur_tier = m.group(1) if m else None
             if "达成条件" in h:
                 cond = ctx.rich(body, page)
                 cond = "\n".join(x.strip() for x in cond.split("\n") if x.strip())
-                variants.append({"label": cur, "cond": cond})
+                variants.append({"label": cur, "cond": cond, **({"tier": cur_tier} if cur_tier and cur_tier != tier else {})})
         alt = over.get(page) or over.get(re.sub(r"\(结局\)$", "", page)) or []
         out.append({"name": page, "tier": tier, "ids": alt, "variants": variants})
     return out

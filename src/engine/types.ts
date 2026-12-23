@@ -71,6 +71,8 @@ export interface AvoidRule {
 
 export interface EndingVariant {
   label: string | null;
+  /** set when the wiki rates this way of reaching the ending differently from the ending as a whole */
+  tier?: Tier;
   how: string;
   requires: Requirement[];
   avoid: AvoidRule[];
@@ -92,7 +94,7 @@ export interface Ending {
   /** game-internal ending numbers as listed on the wiki */
   ids: number[];
   /** the wiki's own wording of the conditions, one entry per 结局差分 */
-  wikiCond: { label: string | null; cond: string }[];
+  wikiCond: { label: string | null; cond: string; tier?: Tier }[];
   variants: EndingVariant[];
 }
 
@@ -175,7 +177,10 @@ export interface FruitRule {
   /** characters that must be promoted in 阶梯 */
   promote?: string[];
   ending: string;
+  /** which 结局差分 of the ending's wiki page this row is */
   variant?: string;
+  /** filled in by the build when that 差分 is rated differently from the ending as a whole */
+  tier?: Tier;
   note?: string;
 }
 

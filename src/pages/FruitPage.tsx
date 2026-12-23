@@ -333,7 +333,7 @@ export function FruitPage() {
             <div className="fruit-ending">
               {result.ending ? (
                 <>
-                  {ENDING_BY_NAME.get(result.ending) && <TierBadge tier={ENDING_BY_NAME.get(result.ending)!.tier} />}
+                  {ENDING_BY_NAME.get(result.ending) && <TierBadge tier={result.rule?.tier ?? ENDING_BY_NAME.get(result.ending)!.tier} />}
                   <EndingLink name={result.ending} className="fruit-ending-name" />
                 </>
               ) : (

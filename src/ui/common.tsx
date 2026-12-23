@@ -127,6 +127,18 @@ export function TierBadge({ tier }: { tier: Tier }) {
   return <span className={'tier ' + TIER_CLASS[tier]}>{t(tier)}</span>;
 }
 
+/** The rating of an ending in a list: two badges where the variants still open are rated apart. */
+export function TierBadges({ tiers }: { tiers: Tier[] }) {
+  if (tiers.length === 1) return <TierBadge tier={tiers[0]} />;
+  return (
+    <span className="tiers">
+      {tiers.map((x) => (
+        <TierBadge key={x} tier={x} />
+      ))}
+    </span>
+  );
+}
+
 export const STATUS_LABEL: Record<DisplayStatus, string> = { ready: '条件已齐', open: '可达成', blocked: '已无缘', anytime: '随时可能' };
 /** A failure ending is something that happens to you, so it gets its own words. */
 export const RISK_LABEL: Record<DisplayStatus, string> = { ready: '随时可能', open: '之后可能', blocked: '不会发生', anytime: '随时可能' };

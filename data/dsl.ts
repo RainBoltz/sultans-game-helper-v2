@@ -109,6 +109,8 @@ export interface VariantDef {
   tips?: string[];
   sources?: string[];
   fruit?: { legit: Legitimacy[]; sultan: string; vizier: string; lean: Lean | null; promote?: string[] };
+  /** the 结局差分 heading of the ending's wiki page this variant stands for, where the page rates its variants apart */
+  wikiVariant?: string;
 }
 
 export interface EndingDef {

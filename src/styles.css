@@ -783,6 +783,10 @@ button {
   letter-spacing: 0.08em;
   white-space: nowrap;
 }
+.tiers {
+  display: inline-flex;
+  gap: 4px;
+}
 .tier-big {
   background: var(--gold);
   color: #1b1503;

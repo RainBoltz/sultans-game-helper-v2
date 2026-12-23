@@ -4,9 +4,9 @@ import { displayStatus, useDerived, type Derived, type DisplayStatus } from '../
 import { endingText, hasAll, queryTerms, type Term } from '../app/search';
 import { href } from '../app/router';
 import { togglePinned, useApp } from '../app/store';
-import type { EndingResult } from '../engine/endings';
+import { tiersOf, type EndingResult } from '../engine/endings';
 import type { Ending, EndingGroup, Tier } from '../engine/types';
-import { Icon, Link, Segmented, StatusPill, TierBadge, useT } from '../ui/common';
+import { Icon, Link, Segmented, StatusPill, TierBadges, useT } from '../ui/common';
 
 type StatusFilter = 'all' | 'live' | 'ready' | 'blocked';
 type TierFilter = 'all' | '大胜' | '小胜' | '失败';
@@ -24,7 +24,7 @@ function EndingCard({ r, d, collected }: { r: EndingResult; d: Derived; collecte
     <li className={'ecard ecard-' + status + (r.ending.tier === '失败' ? ' ecard-risk' : '') + (collected ? ' collected' : '')}>
       <Link to={href('ending', endingSlug(r.ending))} className="ecard-link">
         <span className="ecard-top">
-          <TierBadge tier={r.ending.tier} />
+          <TierBadges tiers={tiersOf(r)} />
           <StatusPill status={status} detail={detail} risk={r.ending.tier === '失败'} />
         </span>
         <span className="ecard-name">{t(r.ending.name)}</span>
@@ -108,7 +108,7 @@ export function Endings() {
   const terms = useMemo(() => queryTerms(q), [q]);
   const groups = useMemo(() => {
     const match = (r: EndingResult) => {
-      if (tier !== 'all' && r.ending.tier !== (tier as Tier)) return false;
+      if (tier !== 'all' && !tiersOf(r).includes(tier as Tier)) return false;
       if (status === 'live' && r.status === 'blocked') return false;
       if (status === 'ready' && r.status !== 'ready') return false;
       if (status === 'blocked' && r.status !== 'blocked') return false;

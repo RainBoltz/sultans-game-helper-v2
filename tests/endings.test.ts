@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { tierOf, tiersOf } from '../src/engine/endings';
 import { Evaluator } from '../src/engine/logic';
 import { Planner } from '../src/engine/planner';
 import { applyGrants, normalizeState, setMilestone, setOpening } from '../src/engine/state';
@@ -313,6 +314,32 @@ describe('planner', () => {
     expect(rumeila('幸福')!.optional).toBe(false);
     const key = stepsFor(fresh(), '征服者的奖赏').steps.find((s) => s.ms?.optional);
     if (key) expect(key.optional).toBe(true);
+  });
+});
+
+describe('ratings', () => {
+  const tiers = (state = fresh()) => tiersOf(statuses(state).get('人之国')!);
+  const dead = (name: string) => fresh({ chars: { [name]: { status: 'dead' as const, tags: [] } } });
+
+  it('rates 人之国 by its vizier, as the wiki does: 大胜 with 芮尔, 小胜 with 阿里木', () => {
+    const e = data.endings.find((x) => x.name === '人之国')!;
+    expect(e.tier).toBe('大胜');
+    expect(e.variants.map((v) => [v.fruit!.vizier, v.tier ?? e.tier])).toEqual([['芮尔', '大胜'], ['阿里木', '小胜']]);
+    expect(e.wikiCond.map((w) => w.tier ?? e.tier)).toEqual(['大胜', '小胜']);
+    expect(data.fruit.rules.filter((r) => r.ending === '人之国').map((r) => [r.vizier, r.tier ?? e.tier])).toEqual([['芮尔', '大胜'], ['阿里木', '小胜']]);
+  });
+
+  it('lists the ratings still open, best first', () => {
+    expect(tiers()).toEqual(['大胜', '小胜']);
+    expect(tiers(dead('芮尔'))).toEqual(['小胜']);
+    expect(tiers(dead('阿里木'))).toEqual(['大胜']);
+    expect(tierOf(statuses(dead('芮尔')).get('人之国')!)).toBe('小胜');
+  });
+
+  it('gives every other ending the one rating of its wiki category', () => {
+    for (const r of statuses(fresh()).values()) {
+      if (r.ending.name !== '人之国') expect(tiersOf(r), r.ending.name).toEqual([r.ending.tier]);
+    }
   });
 });
 
