@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Evaluator } from '../src/engine/logic';
 import { Planner } from '../src/engine/planner';
-import { applyGrants, setMilestone } from '../src/engine/state';
+import { applyGrants, normalizeState, setMilestone, setOpening } from '../src/engine/state';
 import { data, fresh, status, statuses } from './helpers';
 
 const GOD_GROUPS = ['orthodox', 'cult', 'dragoneye', 'godhood'];
@@ -43,9 +43,52 @@ describe('reachability', () => {
   it('keeps the god routes open when 神之侧身像 is active', () => {
     const res = statuses(fresh({ shopConfirmed: true, shop: { 神之侧身像: true } }));
     for (const name of ['弑神者', '无尽的旅途', '完美幻梦', '诸神的面容', '重归纯净']) expect(res.get(name)!.status, name).toBe('open');
-    // 马尔基娜 and 小圆 only exist when bought in the shop
+    // 马尔基娜 only exists when bought in the shop
     expect(res.get('无情轮回')!.status).toBe('blocked');
-    expect(res.get('愿望之神')!.status).toBe('blocked');
+    // 小圆 is one of the three slaves of the 保守 opening, not a shop purchase
+    expect(res.get('愿望之神')!.status).toBe('open');
+  });
+
+  it('ties the opening companions to the opening choice', () => {
+    const god = { shopConfirmed: true, shop: { 神之侧身像: true } };
+    expect(status(fresh({ ...god, opening: '保守' }), '愿望之神')).toBe('open');
+    expect(status(fresh({ ...god, opening: '激进' }), '愿望之神')).toBe('blocked');
+    // a bond of the other opening's companion can never be earned
+    const ev = (opening: '保守' | '激进') => new Evaluator(data, fresh({ opening }));
+    expect(ev('激进').eval({ char: '小圆', tag: '命运的羁绊' })).toBe('never');
+    expect(ev('激进').eval({ char: '法拉杰', tag: '命运的羁绊' })).toBe('later');
+    expect(ev('保守').eval({ char: '法拉杰', tag: '命运的羁绊' })).toBe('never');
+    expect(setOpening(fresh(), '保守').chars['小圆'].status).toBe('follower');
+  });
+
+  it('does not count the bond of a dead character, and never takes 梅姬 as the speaker', () => {
+    const base = { shopConfirmed: true, shop: { 神之侧身像: true }, ms: { '神.入圣': true, '龙眼.雕琢': true }, items: { '正神的面容（3 级以上）': true } };
+    const speaker = (chars: Record<string, { status: 'unknown' | 'follower' | 'dead'; tags: string[] }>) =>
+      statuses(fresh({ ...base, chars })).get('重归纯净')!.best.reqs.find((r) => r.req.label.includes('代言人'))!.truth;
+    expect(speaker({})).toBe('later');
+    expect(speaker({ 梅姬: { status: 'follower', tags: ['命运的羁绊'] } })).toBe('later');
+    expect(speaker({ 鲁梅拉: { status: 'follower', tags: ['命运的羁绊'] } })).toBe('now');
+    expect(speaker({ 鲁梅拉: { status: 'dead', tags: ['命运的羁绊'] } })).toBe('later');
+    expect(speaker({ 热娜: { status: 'follower', tags: ['命运的羁绊'] } })).toBe('now');
+  });
+
+  it('turns the last polish into 篡夺之罪 only once 觐见苏丹 or 受孕 is done', () => {
+    const god = { shopConfirmed: true, shop: { 神之侧身像: true } };
+    const leader = fresh({ ...god, ms: { '神.初梦': true, '正教.神降开始': true, '正教.成为教领': true } });
+    expect(status(leader, '完美幻梦')).toBe('open');
+    const audience = fresh({ ...god, ms: { '神.初梦': true, '正教.神降开始': true, '正教.成为教领': true, '正教.觐见苏丹': true } });
+    expect(status(audience, '完美幻梦')).toBe('blocked');
+    expect(status(audience, '篡夺之罪')).toBe('open');
+  });
+
+  it('carries version 1 saves over to the split orthodox steps', () => {
+    const early = normalizeState({ version: 1, ms: { '神.初梦': true, '正教.成为教领': true } });
+    expect(early.ms).toMatchObject({ '神.初梦': true, '正教.神降开始': true });
+    expect(early.ms['正教.成为教领']).toBeUndefined();
+    const built = normalizeState({ version: 1, ms: { '正教.成为教领': true, '正教.神临之塔': true } });
+    expect(built.ms).toMatchObject({ '正教.神降开始': true, '正教.成为教领': true, '正教.觐见苏丹': true, '正教.神临之塔': true });
+    const current = normalizeState({ version: 2, ms: { '正教.神降开始': true, '正教.成为教领': true } });
+    expect(current.ms['正教.成为教领']).toBe(true);
   });
 
   it('loses the revolution when 奈费勒 dies', () => {
@@ -111,7 +154,7 @@ describe('reachability', () => {
   });
 
   it('makes the two god descents mutually exclusive', () => {
-    const s = fresh({ shop: { 神之侧身像: true }, ms: { '神.初梦': true, '正教.成为教领': true } });
+    const s = fresh({ shop: { 神之侧身像: true }, ms: { '神.初梦': true, '正教.神降开始': true } });
     expect(status(s, '弑神者')).toBe('open');
     expect(status(s, '无尽的旅途')).toBe('blocked');
     expect(status(s, '腐化')).toBe('blocked');

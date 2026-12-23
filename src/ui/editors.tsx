@@ -5,7 +5,7 @@ import { DIFFICULTY_NAME } from '../engine/describe';
 import { SULTAN_RANKS, SULTAN_TYPES } from '../engine/logic';
 import { cardDeadline, defaultDeck, patch, setCardCount, setFact, setItem, setStat, STAT_NAMES, toggleCharTag } from '../engine/state';
 import type { Difficulty, SultanRank, SultanType } from '../engine/types';
-import { CharStatusControl, tickMilestone } from './CondView';
+import { CharStatusControl, OpeningControl, tickMilestone } from './CondView';
 import { Check, Fold, Rich, Segmented, Stepper, useT } from './common';
 import { STEP_LABEL } from './StepList';
 
@@ -23,6 +23,11 @@ export function BasicsEditor() {
           onChange={(d) => update((x) => patch(x, { difficulty: d }))}
         />
         <small>{t(`每张苏丹卡的期限：${cardDeadline(s.difficulty)} 天。`)}</small>
+      </div>
+      <div className="field">
+        <span className="field-label">{t('开场的初始追随者')}</span>
+        <OpeningControl small={false} />
+        <small>{t('保守得到铁头、快脚、小圆三名奴隶，激进得到贵族法拉杰；两组人不会出现在同一局。')}</small>
       </div>
       <div className="field">
         <label className="field-label" htmlFor="f-day">{t('现在是第几天')}</label>

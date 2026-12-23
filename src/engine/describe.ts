@@ -1,7 +1,9 @@
-import type { CmpOp, Cond, CoreData, Difficulty } from './types';
+import type { CmpOp, Cond, CoreData, Difficulty, Opening } from './types';
 
 const OP: Record<CmpOp, string> = { '>=': '≥', '>': '＞', '<=': '≤', '<': '＜', '==': '＝', '!=': '≠' };
-export const DIFFICULTY_NAME: Record<Difficulty, string> = { easy: '简单', normal: '中等', hard: '困难（女术士）' };
+/** The game names its difficulties after the three court figures (wiki: 游戏难度). */
+export const DIFFICULTY_NAME: Record<Difficulty, string> = { easy: '简单（梅姬）', normal: '普通（哈桑）', hard: '困难（女术士）' };
+export const OPENING_NAME: Record<Opening, string> = { 保守: '保守（三名奴隶：铁头、快脚、小圆）', 激进: '激进（贵族追随者法拉杰）' };
 
 type Names = Pick<CoreData, 'milestones' | 'facts'>;
 
@@ -14,7 +16,10 @@ export function describe(c: Cond | null | undefined, data: Names): string {
   if ('not' in c) return `尚未：${describe(c.not, data)}`;
   if ('count' in c) {
     const tags = new Set(c.count.of.map((x) => ('char' in x && 'tag' in x ? x.tag : '')));
-    if (tags.size === 1 && !tags.has('')) return `至少 ${c.count.value} 位角色拥有「${[...tags][0]}」`;
+    if (tags.size === 1 && !tags.has('')) {
+      const living = c.count.of.every((x) => 'char' in x && 'tag' in x && x.living);
+      return `至少 ${c.count.value} 位${living ? '在世的' : ''}角色拥有「${[...tags][0]}」`;
+    }
     return `以下至少满足 ${c.count.value} 项：${c.count.of.map((x) => describe(x, data)).join('、')}`;
   }
   if ('ms' in c) return `完成「${data.milestones[c.ms]?.title ?? c.ms}」`;
@@ -47,6 +52,7 @@ export function describe(c: Cond | null | undefined, data: Names): string {
   }
   if ('cardsLeft' in c) return `剩余苏丹卡${OP[c.cardsLeft.op]}${c.cardsLeft.value}`;
   if ('difficulty' in c) return `难度：${DIFFICULTY_NAME[c.difficulty]}`;
+  if ('opening' in c) return `开场选择了${OPENING_NAME[c.opening]}`;
   return '';
 }
 

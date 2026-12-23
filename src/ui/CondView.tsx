@@ -5,8 +5,8 @@ import { href } from '../app/router';
 import { setShopItem, update } from '../app/store';
 import { describe } from '../engine/describe';
 import { isTrue, type Truth } from '../engine/logic';
-import { patch, setCharStatus, setFact, setItem, setMilestone, setStat, toggleCharTag } from '../engine/state';
-import type { CharStatus, Cond, Legitimacy, Requirement } from '../engine/types';
+import { patch, setCharStatus, setFact, setItem, setMilestone, setOpening, setStat, toggleCharTag } from '../engine/state';
+import type { CharStatus, Cond, GameState, Legitimacy, Opening, Requirement } from '../engine/types';
 import { Check, Icon, Link, Segmented, Stepper, TruthMark, useT } from './common';
 
 const isGroup = (c: Cond) => 'all' in c || 'any' in c || 'count' in c || 'not' in c;
@@ -32,6 +32,26 @@ export function CharStatusControl({ name }: { name: string }) {
       value={state.chars[name]?.status ?? 'unknown'}
       options={STATUS_OPTIONS}
       onChange={(v) => update((s) => setCharStatus(s, name, v))}
+    />
+  );
+}
+
+const OPENING_OPTIONS: { value: Opening | 'unknown'; label: string }[] = [
+  { value: 'unknown', label: '没说' },
+  { value: '保守', label: '保守（三奴隶）' },
+  { value: '激进', label: '激进（法拉杰）' },
+];
+
+/** The opening choice of companions: 保守 gives 铁头、快脚、小圆, 激进 gives 法拉杰 (wiki: 开场演出). */
+export function OpeningControl({ small = true }: { small?: boolean }) {
+  const { state } = useDerived();
+  return (
+    <Segmented
+      small={small}
+      label="开场的初始追随者"
+      value={state.opening ?? 'unknown'}
+      options={OPENING_OPTIONS}
+      onChange={(v) => update((s) => setOpening(s, v === 'unknown' ? null : v))}
     />
   );
 }
@@ -109,6 +129,7 @@ export function LeafControl({ cond }: { cond: Cond }) {
       />
     );
   }
+  if ('opening' in cond) return <OpeningControl />;
   if ('day' in cond) {
     return <Stepper value={state.day ?? 1} min={1} label="天数" onChange={(v) => update((s) => patch(s, { day: v }))} />;
   }
@@ -122,8 +143,9 @@ export function LeafControl({ cond }: { cond: Cond }) {
   return null;
 }
 
-function leafNote(cond: Cond, truth: Truth, t: (s: string) => string): string | null {
+function leafNote(cond: Cond, truth: Truth, t: (s: string) => string, state: GameState): string | null {
   if ('sum' in cond) return null;
+  if ('char' in cond && 'tag' in cond && cond.living && state.chars[cond.char]?.status === 'dead') return t('已故，不再计入');
   if ('cardsLeft' in cond && truth === 'later') return t('折到只剩这个数量时满足');
   return null;
 }
@@ -165,7 +187,7 @@ export function CondTree({ cond }: { cond: Cond }) {
 
 function CondNode({ cond }: { cond: Cond }) {
   const t = useT();
-  const { ev } = useDerived();
+  const { ev, state } = useDerived();
   const truth = ev.eval(cond);
   if ('all' in cond || 'any' in cond || 'count' in cond) {
     return (
@@ -174,7 +196,7 @@ function CondNode({ cond }: { cond: Cond }) {
       </li>
     );
   }
-  const note = leafNote(cond, truth, t);
+  const note = leafNote(cond, truth, t, state);
   return (
     <li className={'cond-leaf truth-' + truth}>
       <TruthMark truth={truth} />

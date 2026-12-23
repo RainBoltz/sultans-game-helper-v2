@@ -12,6 +12,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from wikitext import (find_matching, iter_templates, load_pages, parse_template, plain, redirect_target,  # noqa: E402
@@ -334,9 +335,40 @@ def build_rites(ctx):
     # the other pages whose description is not the same, so the reader can compare them.
     def core(rec):
         return json.dumps({k: v for k, v in rec.items() if k not in ("page", "sec")}, ensure_ascii=False, sort_keys=True)
+
+    def norm(s):
+        return unicodedata.normalize("NFKC", s or "").strip()
+
+    # An overview page sometimes gives a rite its neighbour's number (a copy-paste slip).  When the rite has a page
+    # of its own that states another id, and the number on the overview page is the one a *different* rite states
+    # on its own page, the overview entry is that same rite under a wrong number: file it under the right one.
+    own_id = {}
+    for rec in out:
+        if rec["kind"] == "rite" and rec["id"] and norm(rec["page"]) == norm(rec["title"]):
+            own_id.setdefault(norm(rec["title"]), rec["id"])
+    own_title = {v: k for k, v in own_id.items()}
+    for rec in out:
+        t = norm(rec["title"])
+        if rec["kind"] == "rite" and rec["id"] and t in own_id and own_id[t] != rec["id"] and own_title.get(rec["id"], t) != t:
+            print(f"  rites: {rec['title']} on {rec['page']} carries id {rec['id']} (that is {own_title[rec['id']]}); filed under {own_id[t]}")
+            rec["id"] = own_id[t]
+
+    # the same rite under one id may be titled with different brackets, or by its disambiguated page name
+    # ("直面苏丹(改朝换代)" on its own page, "直面苏丹" elsewhere): those are one entry
+    titles_of = {}
+    for rec in out:
+        if rec["id"]:
+            titles_of.setdefault((rec["kind"], rec["id"]), set()).add(norm(rec["title"]))
+
+    def title_key(rec):
+        t = norm(rec["title"])
+        m = re.fullmatch(r"(.+?)\s*\([^()]*\)", t)
+        if m and norm(rec["page"]) == t and m.group(1) in titles_of.get((rec["kind"], rec["id"]), ()):
+            return m.group(1)
+        return t
     groups, order = {}, []
     for rec in out:
-        key = (rec["kind"], rec["id"], rec["title"]) if rec["id"] else (rec["kind"], rec["page"], rec["title"], rec.get("pre", ""), rec.get("cond", ""))
+        key = (rec["kind"], rec["id"], title_key(rec)) if rec["id"] else (rec["kind"], rec["page"], rec["title"], rec.get("pre", ""), rec.get("cond", ""))
         if key not in groups:
             groups[key] = []
             order.append(key)
@@ -387,8 +419,11 @@ ENDING_ALIAS = {"神的仆人": "神的仆人(结局)"}
 
 def link_graph(ctx, rites, ending_names):
     """Adds to every rite/event: key (unique), ends (endings it can trigger), next/prev (keys of linked rites)."""
+    # several entries can share an id (branches of one rite written up on different pages): the plain id is the
+    # key of the entry that stands on its own page, so that a reference by number opens the rite itself
     used = {}
-    for r in rites:
+    own = [r for r in rites if r["id"] and unicodedata.normalize("NFKC", r["page"]) == unicodedata.normalize("NFKC", r["title"])]
+    for r in own + [r for r in rites if r not in own]:
         base = str(r["id"]) if r["id"] else "p:" + r["page"] + ":" + r["title"]
         n = used.get(base, 0)
         used[base] = n + 1

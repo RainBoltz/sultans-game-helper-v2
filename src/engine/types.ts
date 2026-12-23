@@ -6,6 +6,8 @@ export type SultanType = '纵欲' | '奢靡' | '征服' | '杀戮';
 export type SultanRank = '金' | '银' | '铜' | '石';
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export type Legitimacy = '金征服' | '弑君的计划' | '革命的计划' | '誓言之证' | '火龙头颅';
+/** The companions chosen in the opening: 保守 = the three slaves (铁头, 快脚, 小圆), 激进 = the young noble 法拉杰. */
+export type Opening = '保守' | '激进';
 
 /** Condition expression (see docs/data-model.md). */
 export type Cond =
@@ -16,7 +18,8 @@ export type Cond =
   | { ms: string }
   | { fact: string }
   | { char: string; is: 'alive' | 'dead' | 'follower' | 'notFollower' }
-  | { char: string; tag: string }
+  /** `living`: a dead character's tag no longer counts (someone who has to act, not a memory of what happened) */
+  | { char: string; tag: string; living?: boolean }
   | { item: string; rank?: SultanRank }
   | { stat: StatName; op: CmpOp; value: number }
   | { sum: StatName[]; op: CmpOp; value: number }
@@ -24,7 +27,8 @@ export type Cond =
   | { day: { op: CmpOp; value: number } }
   | { sultanCard: { type: SultanType | '任意'; rank: SultanRank | '任意' } }
   | { cardsLeft: { op: CmpOp; value: number } }
-  | { difficulty: Difficulty };
+  | { difficulty: Difficulty }
+  | { opening: Opening };
 
 export interface Milestone {
   id: string;
@@ -222,9 +226,11 @@ export interface DeckState {
 }
 
 export interface GameState {
-  version: 1;
+  version: 2;
   name: string;
   difficulty: Difficulty;
+  /** which companions the run started with; null = not answered yet */
+  opening: Opening | null;
   day: number | null;
   stats: Record<StatName, number>;
   /** fate-shop items: true = active this run, false = not active, missing = not answered yet */
