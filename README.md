@@ -39,12 +39,9 @@ npm run build    # 產生 dist/：純靜態檔案，放到任何靜態主機即�
 
 ### 部署到 GitHub Pages
 
-倉庫附了一個只能手動觸發的工作流程（`.github/workflows/pages.yml`）。工作流程檔要在預設分支上才會出現在 Actions 頁，所以先把這個分支合併進去，然後：
+`.github/workflows/pages.yml` 會在每次推送到 `main`（包含合併 PR）時跑測試、建置並部署；也可以到 Actions → Deploy to GitHub Pages → Run workflow 手動執行。
 
-1. 到 Settings → Pages，把 Source 設成 **GitHub Actions**。
-2. 到 Actions → Deploy to GitHub Pages → Run workflow。
-
-想要每次推送到 `main` 都自動部署的話，在該檔的 `on:` 底下加上 `push: { branches: [main] }`。
+只需要設定一次：到 Settings → Pages，把 Source 設成 **GitHub Actions**。部署完成後網站在 `https://<帳號>.github.io/<倉庫名>/`。
 
 ## 資料怎麼來的
 
