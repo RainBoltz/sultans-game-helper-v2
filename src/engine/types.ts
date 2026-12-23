@@ -79,7 +79,7 @@ export interface EndingVariant {
   /** wiki pages this variant was written from (besides the ending's own page) */
   sources: string[];
   /** set for endings decided in 果实: lets the UI open the calculator pre-filled */
-  fruit?: { legit: Legitimacy[]; sultan: string; vizier: string; lean: Lean | null };
+  fruit?: { legit: Legitimacy[]; sultan: string; vizier: string; lean: Lean | null; promote?: string[] };
 }
 
 export type Tier = '大胜' | '小胜' | '失败' | '其他';
@@ -149,6 +149,8 @@ export interface LadderOption {
   tradition: number;
   effect: string;
   ending?: string;
+  /** where the wiki disagrees with itself about this option */
+  note?: string;
 }
 
 export interface LadderChar {
@@ -183,7 +185,7 @@ export interface FruitData {
   sultans: { id: string; legit: Legitimacy[]; cond?: Cond | null; note?: string }[];
   viziers: { id: string; cond?: Cond | null; note?: string; onlyLegit?: Legitimacy[] }[];
   intrinsic: LeanItem[];
-  fears: (LeanItem & { forceBalance?: boolean; item: string })[];
+  fears: (LeanItem & { forceBalance?: boolean; item: string; note?: string })[];
   faiths: (LeanItem & { item: string; note?: string })[];
   statRules: { cond: string; title: string; reform: number; tradition: number; test: Cond }[];
   rules: FruitRule[];

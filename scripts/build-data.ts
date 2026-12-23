@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as OpenCC from 'opencc-js';
-import { fruit } from '../data/curated/fruit';
+import { fruit, ladderOverrides } from '../data/curated/fruit';
 import { groups } from '../data/curated/groups';
 import { shopEffects } from '../data/curated/shop';
 import type { EndingDef, RouteFile, VariantDef } from '../data/dsl';
@@ -71,6 +71,12 @@ const pageExists = (title: string) => wikiTitles.has(title) || title in redirect
 const files: RouteFile[] = [rebellion, dragon, escape, cards, gods, dragoneye, misc];
 const problems: string[] = [];
 const warn: string[] = [];
+
+for (const o of ladderOverrides) {
+  const opts = genLadder.chars.find((c) => c.name === o.name)?.options.filter((x) => x.action === o.action) ?? [];
+  if (opts.length !== 1) problems.push(`ladder override ${o.name}/${o.action}: expected one option, found ${opts.length}`);
+  else Object.assign(opts[0], o.set);
+}
 
 /* ------------------------------------------------------------------ milestones, facts, hazards */
 
@@ -146,6 +152,30 @@ const LEGIT_MS: Record<string, string> = {
 const GROUP_OF: Record<string, string> = { 金征服: 'rebel-conquest', 弑君的计划: 'rebel-conquest', 革命的计划: 'rebel-revolution', 誓言之证: 'rebel-oath', 火龙头颅: 'dragon' };
 const display = (who: string) => (who === '流浪剑客' ? '希尔希纳（流浪剑客）' : who);
 
+const sameCond = (a: Cond, b: Cond) => JSON.stringify(a) === JSON.stringify(b);
+const opposite = (a: Cond, b: Cond) =>
+  'char' in a && 'char' in b && 'is' in a && 'is' in b && a.char === b.char && [a.is, b.is].sort().join() === 'alive,dead';
+const say = (c: Cond) => ('char' in c && 'tag' in c ? `${c.char}是${c.tag}` : describe(c, names));
+
+/**
+ * Rules are matched top to bottom, so a row is only reached when the conditional rows above it (same seats, same
+ * lean) do not apply: 征服之末 needs the protagonist not to be 邪恶化身, 终点的笑声 needs 善名 below 30, and so on.
+ */
+function complements(rule: FruitRule) {
+  const mine = rule.when ?? [];
+  const out = [];
+  for (const p of fruit.rules.slice(0, fruit.rules.indexOf(rule))) {
+    if (p.sultan !== rule.sultan || p.vizier !== rule.vizier || p.lean !== rule.lean || p.legit.join() !== rule.legit.join()) continue;
+    if (!p.when && !p.promote) continue;
+    if ((p.when ?? []).some((c) => mine.some((m) => opposite(c, m)))) continue;
+    const rest = (p.when ?? []).filter((c) => !mine.some((m) => sameCond(c, m)));
+    const text = rest.map(say).join('，且');
+    if (p.promote?.length) out.push(avoid(`${text ? text + '时' : ''}在阶梯晋升${p.promote.map(display).join('、')}（会改走「${p.ending}」）`));
+    else if (rest.length) out.push(avoid(`${text}（会改走「${p.ending}」）`, rest.length > 1 ? all(...rest) : rest[0]));
+  }
+  return out;
+}
+
 function ruleVariant(rule: FruitRule): VariantDef {
   const dragonHead = rule.legit.includes('火龙头颅');
   const legitCond = rule.legit.length > 1 ? any(...rule.legit.map(legit)) : legit(rule.legit[0]);
@@ -163,6 +193,7 @@ function ruleVariant(rule: FruitRule): VariantDef {
   const avoids = [];
   if (rule.sultan === '主角') avoids.push(avoid('信仰位不要放入百科全书目录（会改走「尽在书中」）'));
   if (dragonHead) avoids.push(avoid('龙的最期选了「与龙进行交易」', M('屠龙.与龙交易')));
+  avoids.push(...complements(rule));
   const tips: string[] = [];
   if (rule.note) tips.push(rule.note);
   if (rule.vizier === '其他') tips.push('「其他角色」指奈费勒、梅姬、芮尔、阿里木以外的追随者。');
@@ -176,7 +207,7 @@ function ruleVariant(rule: FruitRule): VariantDef {
     steps: dragonHead ? DRAGON_CHAIN : [...legitSteps, ...REBEL_CHAIN],
     tips,
     sources: ['果实', '阶梯', '结局路线'],
-    fruit: { legit: rule.legit, sultan: rule.sultan, vizier: rule.vizier, lean: rule.lean === '*' ? null : rule.lean },
+    fruit: { legit: rule.legit, sultan: rule.sultan, vizier: rule.vizier, lean: rule.lean === '*' ? null : rule.lean, ...(rule.promote ? { promote: rule.promote } : {}) },
   };
 }
 

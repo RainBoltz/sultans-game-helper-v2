@@ -2876,6 +2876,29 @@ textarea {
 .ladder li.picked {
   background: var(--raised);
 }
+.ladder li.unusable {
+  color: var(--muted);
+}
+.ladder-note {
+  grid-column: 2 / -1;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.ladder-effect .ladder-note {
+  flex-basis: 100%;
+}
+.seats {
+  display: inline-flex;
+  gap: 10px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.seats .over {
+  color: var(--bad);
+  font-weight: 700;
+}
 .ladder-name {
   font-weight: 600;
 }

@@ -108,7 +108,7 @@ export interface VariantDef {
   steps?: string[];
   tips?: string[];
   sources?: string[];
-  fruit?: { legit: Legitimacy[]; sultan: string; vizier: string; lean: Lean | null };
+  fruit?: { legit: Legitimacy[]; sultan: string; vizier: string; lean: Lean | null; promote?: string[] };
 }
 
 export interface EndingDef {

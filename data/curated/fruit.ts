@@ -3,8 +3,8 @@
  * Sources: wiki pages 果实, 果实/结局表, 果实/正当性与领袖, 结局路线 and every ending page's 达成条件.
  * Rules are matched top to bottom; the first match wins, so conditional rules come first.
  */
-import { M, alive, all, dead, item, not, stat, sum, tag } from '../dsl';
-import type { Cond, FruitData, FruitRule, Lean, Legitimacy } from '../../src/engine/types';
+import { M, alive, all, dead, item, stat, sum, tag } from '../dsl';
+import type { Cond, FruitData, FruitRule, LadderOption, Lean, Legitimacy } from '../../src/engine/types';
 
 const EVIL = tag('主角', '邪恶化身');
 const PALACE: Cond[] = [stat('权势', '>=', 20), item('陶土钥匙')];
@@ -15,13 +15,16 @@ function block(legit: Legitimacy[], sultan: string, vizier: string, rows: Row[])
   return rows.map(([lean, ending, when, extra]) => ({ legit, sultan, vizier, lean, ending, ...(when ? { when } : {}), ...extra }));
 }
 
+/** wiki 亘誓戒: an unworn ring disappears with the other loose equipment at 帷幕之后 */
+const RING_NOTE = '要先在「帷幕之后」之前把亘誓戒装备在角色身上，果实前再取下来，才能放进这个槽位；否则它会和其他未穿戴的装备一起消失。让苏丹或宰相一直戴着它也能得到同样的加成，槽位就可以留给别的东西。';
+
 const rules: FruitRule[] = [
   // ---- 誓言之证
   ...block(['誓言之证'], '主角', '*', [
     ['传统', '红袍的叛星者'],
     ['平衡', '追忆之国'],
     ['改革', '丛林之国', [stat('侠名', '>=', 30)], { promote: ['流浪剑客'], variant: '结局差分A' }],
-    ['改革', '星剑的遗言', undefined, { note: '维基只写了侠名＜30；侠名≥30 但没有在阶梯晋升希尔希纳时的结果未见记载，这里按星剑的遗言处理。' }],
+    ['改革', '星剑的遗言', undefined, { note: '结局页只写侠名＜30；各后日谈页的条件写作「侠名＜30 或未晋升流浪剑客」，所以侠名≥30 但没有在阶梯晋升希尔希纳时也是这个结局。' }],
   ]),
   ...block(['誓言之证'], '流浪剑客', '主角', [
     ['传统', '誓言的囚徒'],
@@ -59,7 +62,7 @@ const rules: FruitRule[] = [
       '改革',
       '忠诚之刃',
       [alive('赛里曼')],
-      { note: '维基的结局页写「不是邪恶化身」，而果实结局表写赛里曼存活时邪恶化身不影响结果；两处说法不一致，稳妥起见不要成为邪恶化身。' },
+      { note: '维基在这一格上说法不一：结局页与多数后日谈页要求「不是邪恶化身」，果实结局表则写赛里曼存活时邪恶化身也救不了你（仍是忠诚之刃），个别后日谈页又把邪恶化身一律归到游戏之国。稳妥起见不要成为邪恶化身。' },
     ],
     ['改革', '游戏之国', [dead('赛里曼'), EVIL]],
     ['改革', '冥府之约', [dead('赛里曼')]],
@@ -133,11 +136,15 @@ export const fruit: FruitData = {
     { id: '阿里木', cond: alive('阿里木') },
     { id: '哲巴尔', cond: alive('哲巴尔') },
     { id: '阿迪莱', cond: alive('阿迪莱') },
-    { id: '阿卜德', cond: alive('阿卜德'), note: '维基没有记载阿卜德任火龙头颅宰相时的结局差异。' },
+    { id: '阿卜德', cond: alive('阿卜德') },
     { id: '屠龙第四人', onlyLegit: ['火龙头颅'], note: '双人屠龙时带去的第四名队友。' },
     { id: '伊曼', cond: alive('伊曼'), note: '信仰位必须放入完美世界。' },
     { id: '拜铃耶', cond: alive('拜铃耶'), note: '信仰位必须放入新世界。' },
     { id: '阿图娜尔', cond: alive('阿图娜尔'), note: '只有她是宫中支持者时才可以任宰相，且苏丹不能是希尔希纳。' },
+    // 果实: every follower who meets the conditions can be vizier; these three carry a lean of their own (阶梯 · 人物倾向)
+    { id: '莎姬', cond: alive('莎姬'), note: '莎姬存活时会在阶梯前入队；她自带改革＋1。' },
+    { id: '萨达尔尼', cond: alive('萨达尔尼'), note: '萨达尔尼存活时会在阶梯前入队；她自带传统＋1。' },
+    { id: '流浪剑客', cond: alive('流浪剑客'), note: '即希尔希纳；他自带改革＋1。' },
     { id: '其他追随者' },
   ],
   intrinsic: [
@@ -152,8 +159,8 @@ export const fruit: FruitData = {
     { item: '被囚禁的苏丹', name: '被囚禁的苏丹', reform: 0, tradition: 2 },
     { item: '被流放的苏丹', name: '被流放的苏丹', reform: 2, tradition: 0 },
     { item: '被侮辱的苏丹', name: '被侮辱的苏丹', reform: 2, tradition: 0 },
-    { item: '亘誓戒（革命）', name: '亘誓戒（革命，橙色）', reform: 3, tradition: 0 },
-    { item: '亘誓戒（星神）', name: '亘誓戒（星神，蓝色）', reform: 0, tradition: 3 },
+    { item: '亘誓戒（革命）', name: '亘誓戒（革命，橙色）', reform: 3, tradition: 0, note: RING_NOTE },
+    { item: '亘誓戒（星神）', name: '亘誓戒（星神，蓝色）', reform: 0, tradition: 3, note: RING_NOTE },
     { item: '光明之眼', name: '光明之眼', reform: 0, tradition: 0, forceBalance: true },
     { item: '黑暗之眼', name: '黑暗之眼', reform: 0, tradition: 0, forceBalance: true },
   ],
@@ -173,5 +180,15 @@ export const fruit: FruitData = {
   rules,
 };
 
-/** used by the build script to word the generated variants */
-export const NOT_EVIL = not(EVIL);
+/**
+ * Places where 《阶梯》 (the page the ladder table is parsed from) is contradicted by the rest of the wiki.
+ * 热娜's execution: 《阶梯》 says 改革+1, her own page says 传统+1，改革+1 and the summary table 阶梯处刑晋升表 leaves the
+ * cell empty, which is how it writes a net 0.  Two against one, so the calculator takes the net 0.
+ */
+export const ladderOverrides: { name: string; action: LadderOption['action']; set: Partial<LadderOption> }[] = [
+  {
+    name: '热娜',
+    action: 'execute',
+    set: { reform: 1, tradition: 1, note: '维基说法不一：阶梯页写改革＋1，热娜页写传统＋1、改革＋1，处刑晋升总表也是净 0；这里按净 0 计算。' },
+  },
+];

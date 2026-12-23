@@ -3,30 +3,37 @@ import { DATA } from '../app/data';
 import { useDerived } from '../app/derive';
 import { nameMatches, queryTerms } from '../app/search';
 import { isTrue } from '../engine/logic';
-import { ladderOptions, leanRange, resolveFruit, suggestPicks, type FruitInput, type LadderPick } from '../engine/fruit';
-import type { Lean, Legitimacy } from '../engine/types';
+import { LADDER_SEATS, ladderOptions, leanRange, pickOption, resolveFruit, suggestPicks, variantIsAutomatic, type FruitInput, type LadderPick } from '../engine/fruit';
+import type { LadderOption, Lean, Legitimacy } from '../engine/types';
 import { EndingLink, Icon, Panel, Segmented, TierBadge, useT } from '../ui/common';
 import { ENDING_BY_NAME } from '../app/data';
 
 interface Target {
   ending: string;
   lean: Lean | null;
+  /** promotions the ending itself asks for: kept when the picks are worked out automatically */
+  promote: string[];
 }
 
-let form: FruitInput = { legit: '金征服', sultan: '主角', vizier: '其他追随者', faith: null, fear: '苏丹的尸体', picks: [], protagonistDidLadder: true };
+let form: FruitInput = { legit: '金征服', sultan: '主角', vizier: '其他追随者', faith: null, fear: '苏丹的尸体', picks: [], protagonistDidLadder: true, ring: null };
 let target: Target | null = null;
 let touched = false;
 
 const DRAGON_VIZIERS = ['哲巴尔', '阿迪莱', '奈费勒', '阿卜德', '屠龙第四人'];
 
 /** Called from an ending page: open the calculator set up for that ending. */
-export function setFruitPrefill(f: { legit: Legitimacy[]; sultan: string; vizier: string; lean: Lean | null }, ending: string, current?: Legitimacy | null) {
+export function setFruitPrefill(f: { legit: Legitimacy[]; sultan: string; vizier: string; lean: Lean | null; promote?: string[] }, ending: string, current?: Legitimacy | null) {
   const legit = current && f.legit.includes(current) ? current : f.legit[0];
   const vizier = f.vizier === '*' || f.vizier === '其他' ? (legit === '火龙头颅' ? '哲巴尔' : f.sultan === '主角' ? '其他追随者' : '主角') : f.vizier;
-  form = { ...form, legit, sultan: f.sultan, vizier, picks: [], faith: null };
-  target = { ending, lean: f.lean };
+  const promote = f.promote ?? [];
+  form = { ...form, legit, sultan: f.sultan, vizier, picks: promote.map((name) => ({ name, action: 'promote', variant: 0 })), faith: null, ring: null };
+  target = { ending, lean: f.lean, promote };
   touched = true;
 }
+
+const RINGS = ['亘誓戒（革命）', '亘誓戒（星神）'];
+const delta = (o: LadderOption, t: (s: string) => string) =>
+  [o.reform ? `${t('改革')}+${o.reform}` : '', o.tradition ? `${t('传统')}+${o.tradition}` : ''].filter(Boolean).join(' ') || '±0';
 
 function Scale({ diff, lean }: { diff: number; lean: Lean }) {
   const t = useT();
@@ -78,8 +85,9 @@ export function FruitPage() {
   const followers = new Set(Object.entries(d.state.chars).filter(([, c]) => c.status === 'follower').map(([n]) => n));
   const terms = queryTerms(q);
   const picked = new Map(form.picks.map((p) => [p.name, p]));
+  // a seated character can still be promoted first (the afterstories track 晋升 and 宰相 separately), only not executed
+  const seated = (name: string) => name !== '主角' && (name === form.sultan || name === form.vizier);
   const chars = DATA.ladder.chars.filter((c) => {
-    if (c.name === form.sultan || c.name === form.vizier) return false;
     if (terms.length) return nameMatches(c.name, terms);
     if (showAll || picked.has(c.name)) return true;
     return c.name.split('/').some((n) => followers.has(n));
@@ -94,7 +102,8 @@ export function FruitPage() {
     const candidates = DATA.ladder.chars.map((c) => c.name).filter((n) => showAll || followers.size === 0 || n.split('/').some((x) => followers.has(x)));
     const { picks: _drop, ...base } = form;
     void _drop;
-    const picks: LadderPick[] = suggestPicks(DATA, d.state, base, lean, candidates, [form.sultan, form.vizier]);
+    const fixed: LadderPick[] = (target?.promote ?? []).map((name) => ({ name, action: 'promote', variant: 0 }));
+    const picks: LadderPick[] = suggestPicks(DATA, d.state, base, lean, candidates, [form.sultan, form.vizier], fixed);
     set({ picks });
   };
 
@@ -152,7 +161,7 @@ export function FruitPage() {
                 <select id="fr-vizier" value={form.vizier} onChange={(e) => set({ vizier: e.target.value })}>
                   {viziers.map((v) => (
                     <option key={v.id} value={v.id} disabled={v.id === form.sultan || unavailable(v.cond)}>
-                      {t(v.id)}
+                      {t(v.id === '流浪剑客' ? '希尔希纳（流浪剑客）' : v.id)}
                       {unavailable(v.cond) ? t('（已故）') : ''}
                     </option>
                   ))}
@@ -174,6 +183,20 @@ export function FruitPage() {
                 <small>{t(f.faiths.find((x) => x.item === form.faith)?.note ?? '')}</small>
               </div>
               <div className="field">
+                <label className="field-label" htmlFor="fr-ring">{t('苏丹或宰相戴着亘誓戒')}</label>
+                <select id="fr-ring" value={form.ring ?? ''} onChange={(e) => set({ ring: e.target.value || null })}>
+                  <option value="">{t('没有')}</option>
+                  {f.fears.filter((x) => RINGS.includes(x.item)).map((x) => (
+                    <option key={x.item} value={x.item}>
+                      {t(x.name)}
+                      {x.reform ? `　${t('改革')}+${x.reform}` : ''}
+                      {x.tradition ? `　${t('传统')}+${x.tradition}` : ''}
+                    </option>
+                  ))}
+                </select>
+                <small>{t('戴着亘誓戒的角色坐上苏丹或宰相位时，戒指的加成照算，不占用下面的槽位。')}</small>
+              </div>
+              <div className="field">
                 <label className="field-label" htmlFor="fr-fear">{t('让所有人都害怕你的东西')}</label>
                 <select id="fr-fear" value={form.fear ?? ''} onChange={(e) => set({ fear: e.target.value || null })}>
                   <option value="">{t('（必须放一样）')}</option>
@@ -186,6 +209,7 @@ export function FruitPage() {
                     </option>
                   ))}
                 </select>
+                <small>{t(f.fears.find((x) => x.item === form.fear)?.note ?? '')}</small>
               </div>
             </div>
             <label className="toggle">
@@ -204,7 +228,7 @@ export function FruitPage() {
               </span>
             }
           >
-            <p className="hint">{t('每位追随者只能晋升或处刑其一。预设只列出你标为「在队」的角色。带条件的选项请自己判断是否符合。')}</p>
+            <p className="hint">{t(`每位追随者只能晋升或处刑其一，晋升与处刑各有 ${LADDER_SEATS} 个位置。预设只列出你标为「在队」的角色。带条件的选项请自己判断是否符合。`)}</p>
             <div className="ladder-tools">
               <label className="search">
                 <Icon name="search" />
@@ -214,19 +238,39 @@ export function FruitPage() {
                 <input id="ladder-all" type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
                 <span>{t(`显示全部 ${DATA.ladder.chars.length} 位`)}</span>
               </label>
+              {form.picks.length > 0 && (
+                <span className="seats" role="status">
+                  {(['promote', 'execute'] as const).map((a) => {
+                    const n = form.picks.filter((p) => p.action === a).length;
+                    return (
+                      <span key={a} className={n > LADDER_SEATS ? 'over' : ''}>
+                        {t(a === 'promote' ? '晋升' : '处刑')} {n}/{LADDER_SEATS}
+                      </span>
+                    );
+                  })}
+                </span>
+              )}
               {form.picks.length > 0 && <button type="button" className="btn btn-mini" onClick={() => set({ picks: [] })}>{t('清空选择')}</button>}
             </div>
             {chars.length === 0 && (
               <p className="empty" role="status">
-                {t(terms.length ? '阶梯上没有名字包含这些字的角色（已被选为苏丹或宰相的人不会列在这里）。' : '没有可列出的角色。到「我的状态」把追随者标为在队，或勾选显示全部。')}
+                {t(terms.length ? '阶梯上没有名字包含这些字的角色。' : '没有可列出的角色。到「我的状态」把追随者标为在队，或勾选显示全部。')}
               </p>
             )}
             <ul className="ladder">
               {chars.map((c) => {
                 const p = picked.get(c.name);
                 const opts = p ? ladderOptions(DATA, c.name, p.action) : [];
-                const o = p ? opts[Math.min(p.variant, opts.length - 1)] : null;
-                const can = (a: 'promote' | 'execute') => ladderOptions(DATA, c.name, a).length > 0;
+                const o = p ? (pickOption(DATA, p, form.legit) ?? null) : null;
+                const can = (a: 'promote' | 'execute') => ladderOptions(DATA, c.name, a).length > 0 && !(a === 'execute' && seated(c.name) && p?.action !== 'execute');
+                if (c.unusable && !p) {
+                  return (
+                    <li key={c.name} className="unusable">
+                      <span className="ladder-name">{t(c.name)}</span>
+                      <span className="ladder-note">{t('维基注明：这位角色在游戏里放不进阶梯，所以不列入计算。')}</span>
+                    </li>
+                  );
+                }
                 return (
                   <li key={c.name} className={p ? 'picked' : ''}>
                     <span className="ladder-name">{t(c.name)}</span>
@@ -241,7 +285,7 @@ export function FruitPage() {
                       ]}
                       onChange={(a) => setPick(c.name, a)}
                     />
-                    {p && opts.length > 1 && (
+                    {p && opts.length > 1 && !variantIsAutomatic(DATA, c.name, p.action) && (
                       <select aria-label={t('情况')} value={p.variant} onChange={(e) => setPick(c.name, p.action, Number(e.target.value))}>
                         {opts.map((x, i) => (
                           <option key={i} value={i}>{t(x.when || `情况 ${i + 1}`)}</option>
@@ -255,15 +299,16 @@ export function FruitPage() {
                           {o.reform > 0 && <i className="ref">{t('改革')}+{o.reform}</i>}
                           {o.tradition > 0 && <i className="trad">{t('传统')}+{o.tradition}</i>}
                           {o.reform === 0 && o.tradition === 0 && !o.ending && <i>{t('不影响倾向')}</i>}
+                          {variantIsAutomatic(DATA, c.name, p!.action) && o.when && <i className="muted">{t(`（${o.when}）`)}</i>}
+                          {o.note && <small className="ladder-note">{t(o.note)}</small>}
                         </>
                       ) : (
                         <i className="muted">
                           {(['promote', 'execute'] as const)
                             .map((a) => {
-                              const x = ladderOptions(DATA, c.name, a)[0];
+                              const x = pickOption(DATA, { name: c.name, action: a, variant: 0 }, form.legit);
                               if (!x) return null;
-                              const delta = x.reform ? `${t('改革')}+${x.reform}` : x.tradition ? `${t('传统')}+${x.tradition}` : '±0';
-                              return `${t(a === 'promote' ? '晋升' : '处刑')} ${delta}`;
+                              return `${t(a === 'promote' ? '晋升' : '处刑')} ${x.ending ? t(`→ ${x.ending}`) : delta(x, t)}`;
                             })
                             .filter(Boolean)
                             .join(' ／ ')}
@@ -296,6 +341,7 @@ export function FruitPage() {
               )}
             </div>
             {result.rule?.note && <p className="hint">{t(result.rule.note)}</p>}
+            {result.goneFor.length > 0 && <p className="hint">{t(`${result.goneFor.join('、')}在阶梯被处刑，果实按已死亡计算。`)}</p>}
             {result.problems.length > 0 && (
               <ul className="problems">
                 {result.problems.map((p, i) => (
