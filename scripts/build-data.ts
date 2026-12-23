@@ -382,6 +382,7 @@ const TW_FIXES: [string, string][] = [
   ['大陸游歷', '大陸遊歷'], ['依拉昇金', '依拉升金'], ['“徵”', '“征”'], ['徵旗', '征旗'], ['臺', '台'], ['絃', '弦'],
   ['賽裡曼', '賽里曼'], ['克馬裡', '克馬里'],
   ['併入聖', '並入聖'], ['併成功', '並成功'], ['併不困難', '並不困難'], ['併成為', '並成為'], ['併為你', '並為你'], ['燬', '毀'],
+  ['譭', '毀'],
   ['喂她草', '餵她草'], ['喂獅子', '餵獅子'], ['剋制', '克制'], ['鏈條卷在', '鏈條捲在'], ['負所托', '負所託'], ['驚歎', '驚嘆'], ['療愈', '療癒'],
 ];
 const toTW = (s: string): string => TW_FIXES.reduce((acc, [a, b]) => (acc.includes(a) ? acc.split(a).join(b) : acc), openccTW(s));
@@ -477,9 +478,88 @@ for (const run of corpus) {
   }
 }
 const pairs = [...charMap.entries()].filter(([s, t]) => s !== t);
+
+/* ---- search folding ---------------------------------------------------------------------------
+ * A search must work whichever way the player writes a word: the Traditional text exactly as this
+ * site displays it, Simplified, or another regional form (臺/台, 裏/裡, 爲/為 …).  So the text and the
+ * query are both "folded": every character is replaced by one representative of all its written forms.
+ * Two characters share a representative when
+ *   1. this site's own conversion turns one into the other somewhere in the shipped text, or
+ *   2. OpenCC converts one into the other as a single character, in any direction and region.
+ * (1) makes "what you see is what you can search" hold by construction; tests/search.test.ts checks it.
+ */
+const parent = new Map<string, string>();
+const find = (c: string): string => {
+  let root = c;
+  while (parent.has(root) && parent.get(root) !== root) root = parent.get(root)!;
+  let cur = c;
+  while (parent.has(cur) && parent.get(cur) !== root) {
+    const next = parent.get(cur)!;
+    parent.set(cur, root);
+    cur = next;
+  }
+  return root;
+};
+const union = (a: string, b: string) => {
+  const ra = find(a);
+  const rb = find(b);
+  if (ra === rb) return;
+  // the smaller code point represents the class, so the table does not depend on visiting order
+  if (ra.codePointAt(0)! < rb.codePointAt(0)!) parent.set(rb, ra);
+  else parent.set(ra, rb);
+};
+const inCorpus = new Set<string>();
+for (const run of corpus) {
+  const a = [...run];
+  const b = [...toTW(run)];
+  for (const ch of a) inCorpus.add(ch);
+  if (a.length !== b.length) continue;
+  for (let i = 0; i < a.length; i++) {
+    inCorpus.add(b[i]);
+    if (a[i] !== b[i]) union(a[i], b[i]);
+  }
+}
+const variantConverters = (
+  [
+    ['t', 'cn'],
+    ['tw', 'cn'],
+    ['hk', 'cn'],
+    ['cn', 't'],
+    ['cn', 'tw'],
+    ['cn', 'hk'],
+  ] as const
+).map(([from, to]) => OpenCC.Converter({ from, to }));
+for (const [lo, hi] of [
+  [0x3400, 0x4dbf],
+  [0x4e00, 0x9fff],
+]) {
+  for (let cp = lo; cp <= hi; cp++) {
+    const ch = String.fromCodePoint(cp);
+    for (const conv of variantConverters) {
+      const out = conv(ch);
+      if (out !== ch && [...out].length === 1) union(ch, out);
+    }
+  }
+}
+const classes = new Map<string, string[]>();
+for (const ch of parent.keys()) {
+  const root = find(ch);
+  const list = classes.get(root);
+  if (list) list.push(ch);
+  else classes.set(root, [ch]);
+}
+let fold = '';
+let foldClasses = 0;
+for (const [root, members] of classes) {
+  const all = members.includes(root) ? members : [root, ...members];
+  if (!all.some((ch) => inCorpus.has(ch))) continue; // nothing in the shipped text is written with these
+  foldClasses++;
+  for (const ch of all) if (ch !== root) fold += ch + root;
+}
+
 fs.writeFileSync(
   path.join(outDir, 's2t.json'),
-  JSON.stringify({ chars: pairs.map(([s, t]) => s + t).join(''), phrases: Object.fromEntries(phrases) }),
+  JSON.stringify({ chars: pairs.map(([s, t]) => s + t).join(''), phrases: Object.fromEntries(phrases), fold }),
 );
 
 console.log(
@@ -487,6 +567,7 @@ console.log(
     `endings ${endings.length} (authored ${endings.filter((e) => e.variants.length).length}), milestones ${Object.keys(milestones).length}, hazards ${hazards.length}`,
     `characters ${core.chars.length}, items ${core.items.length}, shop-relevant ${shop.filter((s) => s.relevant).length}`,
     `s2t: ${pairs.length} characters, ${phrases.size} phrases (max ${maxPhrase}), ${unequal} unequal-length, ${mismatches} patched`,
+    `search folding: ${foldClasses} groups of characters, ${[...fold].length / 2} variants`,
     ...warn.map((w) => '  ! ' + w),
   ].join('\n'),
 );

@@ -15,7 +15,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from wikitext import (find_matching, iter_templates, load_pages, parse_template, plain, redirect_target,  # noqa: E402
-                      resolve, sections, split_top, to_rich)
+                      resolve, sections, split_top, strip_templates, to_rich)
 
 WIKI_BASE = "https://wiki.biligame.com/sultansgame/"
 RANKS = {"黄金": "金", "白银": "银", "青铜": "铜", "岩石": "石"}
@@ -85,8 +85,8 @@ def parse_slots(ctx, src, page):
         kind, a, b = m.group(1), m.group(2), m.group(3)
         key = (a or "") + ("-" + b if b else "")
         desc = named.get("描述" + key, "")
-        slots.append({"k": "需要" if kind == "需求" else kind, "n": key, "v": clip(ctx.rich(v, page), 160),
-                      "d": clip(ctx.rich(desc, page), 120), "_o": int(a or 0)})
+        slots.append({"k": "需要" if kind == "需求" else kind, "n": key, "v": clip(ctx.rich(v, page), 400),
+                      "d": clip(ctx.rich(desc, page), 400), "_o": int(a or 0)})
     slots.sort(key=lambda s: s["_o"])
     for s in slots:
         del s["_o"]
@@ -114,13 +114,13 @@ def rite_from_template(ctx, src, page, heading):
     rec = {"kind": "rite", "id": int(m.group(0)) if m else None, "title": title, "page": page}
     if heading and heading != title:
         rec["sec"] = heading
-    for key, out, n in [("前置", "pre", 400), ("时限", "limit", 40), ("耗时", "cost", 40), ("超时", "timeout", 300),
-                        ("自动启动", "auto", 20), ("前判", "prejudge", 400), ("备注", "note", 400), ("敌人", "enemy", 200)]:
+    for key, out, n in [("前置", "pre", 1500), ("时限", "limit", 40), ("耗时", "cost", 40), ("超时", "timeout", 1500),
+                        ("自动启动", "auto", 20), ("前判", "prejudge", 1500), ("备注", "note", 1500), ("敌人", "enemy", 600)]:
         v = ctx.rich(named.get(key, ""), page)
         if v:
             rec[out] = clip(v, n)
-    tips = [clip(ctx.rich(v, page) if not extra else f"（{extra.strip('（）')}）" + ctx.rich(v, page), 160) for _, extra, v in numbered(named, "提示")]
-    cond_tips = [clip("开启条件：" + ctx.rich(v, page), 160) for _, _, v in numbered(named, "开启条件")]
+    tips = [clip(ctx.rich(v, page) if not extra else f"（{extra.strip('（）')}）" + ctx.rich(v, page), 600) for _, extra, v in numbered(named, "提示")]
+    cond_tips = [clip("开启条件：" + ctx.rich(v, page), 600) for _, _, v in numbered(named, "开启条件")]
     if tips or cond_tips:
         rec["tips"] = [t for t in tips + cond_tips if t]
     slot_src = named.get("槽位信息", "")
@@ -129,16 +129,16 @@ def rite_from_template(ctx, src, page, heading):
         slots += parse_slots(ctx, slot_src[i:j], page)
     for kind in ["吸入", "需求", "可选"]:  # old flat style
         if named.get(kind, "").strip():
-            slots.append({"k": "需要" if kind == "需求" else kind, "n": "", "v": clip(ctx.rich(named[kind], page), 200)})
+            slots.append({"k": "需要" if kind == "需求" else kind, "n": "", "v": clip(ctx.rich(named[kind], page), 600)})
     if slots:
         rec["slots"] = slots
-    checks = [clip((f"（{extra.strip('（）()')}）" if extra else "") + ctx.rich(v, page), 200) for _, extra, v in numbered(named, "检定")]
+    checks = [clip((f"（{extra.strip('（）()')}）" if extra else "") + ctx.rich(v, page), 600) for _, extra, v in numbered(named, "检定")]
     checks = [c for c in checks if c and c not in ("无", "无检定")]
     if checks:
         rec["checks"] = checks
     result = ctx.rich(named.get("结算", ""), page)
     if result:
-        rec["result"] = clip(result, 1600)
+        rec["result"] = clip(result, 6000)
     return rec
 
 
@@ -159,8 +159,8 @@ def complex_rites(ctx, page, text):
         m = re.search(r"\d{6,8}", rid)
         title = plain(named.get("标题", ""), page) or (page if len(heads) == 1 else (plain(heading, page) or page))
         rec = {"kind": "rite", "id": int(m.group(0)) if m else None, "title": title, "page": page}
-        for key, outk, n in [("前置", "pre", 400), ("时限", "limit", 40), ("耗时", "cost", 40), ("超时", "timeout", 300),
-                             ("自动启动", "auto", 20), ("敌人", "enemy", 200)]:
+        for key, outk, n in [("前置", "pre", 1500), ("时限", "limit", 40), ("耗时", "cost", 40), ("超时", "timeout", 1500),
+                             ("自动启动", "auto", 20), ("敌人", "enemy", 600)]:
             v = ctx.rich(named.get(key, ""), page)
             if v:
                 rec[outk] = clip(v, n)
@@ -171,7 +171,7 @@ def complex_rites(ctx, page, text):
             if n in conds:
                 t = f"（{plain(conds[n], page)}）{t}"
             if t:
-                tips.append(clip(t, 160))
+                tips.append(clip(t, 600))
         if tips:
             rec["tips"] = tips
         slots = []
@@ -185,7 +185,7 @@ def complex_rites(ctx, page, text):
             _, _, nm = parse_template(body[a:b])
             c = ctx.rich(nm.get("检定需求", ""), page)
             if c:
-                checks.append(clip(c, 200))
+                checks.append(clip(c, 600))
         if checks:
             rec["checks"] = checks
         lines = []
@@ -194,15 +194,12 @@ def complex_rites(ctx, page, text):
             pre = plain(nm.get("前置结算", ""), page)
             ttl = plain(nm.get("标题", ""), page)
             res = ctx.rich(nm.get("结果", ""), page)
-            if not ttl and nm.get("剧情") and "{{" not in nm["剧情"]:
-                rule = ctx.rich(nm["剧情"], page)   # untitled paragraphs hold rule text, not story
-                res = (res + "\n" + rule).strip() if res else rule
             if not (pre or res):
-                continue
+                continue   # a paragraph of story only
             line = (f"【{pre}】" if pre else "") + (ttl + "：" if ttl and res else ttl) + res.replace("\n", "；")
             lines.append(line)
         if lines:
-            rec["result"] = clip("\n".join(lines), 2400)
+            rec["result"] = clip("\n".join(lines), 12000)
         out.append(rec)
     return out
 
@@ -212,8 +209,8 @@ def event_from_template(ctx, src, page, heading):
     m = re.search(r"\d{6,8}", named.get("事件id", ""))
     title = plain(named.get("标题", ""), page) or heading or page
     rec = {"kind": "event", "id": int(m.group(0)) if m else None, "title": title, "page": page}
-    for key, out, n in [("触发", "trigger", 300), ("条件", "cond", 400), ("可重复", "repeat", 20), ("结果", "result", 900),
-                        ("备注", "note", 400), ("前置", "pre", 300), ("后续", "after", 300)]:
+    for key, out, n in [("触发", "trigger", 1500), ("条件", "cond", 1500), ("可重复", "repeat", 20), ("结果", "result", 6000),
+                        ("备注", "note", 1500), ("前置", "pre", 1500), ("后续", "after", 1500)]:
         v = ctx.rich(named.get(key, ""), page)
         if v and v not in ("无",):
             rec[out] = clip(v, n)
@@ -224,18 +221,87 @@ def event_from_template(ctx, src, page, heading):
         label = plain(v, page)
         res = ctx.rich(named.get(f"选项{n}结果", ""), page)
         if label or res:
-            opts.append({"t": clip(label, 80), "r": clip(res, 400)})
+            opts.append({"t": clip(label, 200), "r": clip(res, 1500)})
     if opts:
         rec["options"] = opts
     return rec
 
 
+def random_event_from_template(ctx, src, page):
+    """随机事件: a popup with a title and a few choices, each with its own outcome."""
+    _, _, named = parse_template(src)
+    rec = {"kind": "event", "id": None, "title": plain(named.get("标题", ""), page), "page": page}
+    opts = []
+    for n, extra, v in numbered(named, "选项"):
+        if extra:
+            continue
+        label = plain(v, page)
+        res = ctx.rich(named.get(f"分支{n}结果", ""), page)
+        if label or res:
+            opts.append({"t": clip(label, 200), "r": clip(res, 1500)})
+    if opts:
+        rec["options"] = opts
+    return rec
+
+
+def policy_card_from_template(ctx, src, page):
+    """政务卡: a proposal that is either approved or argued against; the nested 政务分支 blocks are story text."""
+    _, _, named = parse_template(src)
+    rec = {"kind": "event", "id": None, "title": plain(named.get("title", ""), page), "page": page, "sec": "政务"}
+    opts = []
+    for key in ("approve", "persuade"):
+        label = plain(named.get(key, ""), page)
+        res = ctx.rich(strip_templates(named.get(key + "_result", ""), ["折叠详情", "政务分支"]), page)
+        if label or res:
+            opts.append({"t": clip(label, 200), "r": clip(res, 1500)})
+    if opts:
+        rec["options"] = opts
+    return rec
+
+
+# Pages that are not the published text.  Their templates describe events as they once were, or as
+# somebody drafted them, and must not be mixed with the current ones.
+UNPUBLISHED_TITLE = re.compile(r"(?i)(/sandbox|/archive|沙盒|旧版)")
+
+
+def unpublished(ctx, page, rec, transcluded):
+    text = rec.get("text", "")
+    if "分类:已归档" in (rec.get("cats") or []) or re.search(r"\{\{\s*已归档\s*[|}]", text):
+        return "archived"
+    if UNPUBLISHED_TITLE.search(page):
+        return "sandbox or superseded version"
+    # a sub-page nobody includes is a leftover fragment: the parent page holds the current text
+    if "/" in page and page.split("/")[0] in ctx.main and page not in transcluded:
+        return "sub-page that no page includes"
+    return None
+
+
+def transcluded_pages(ctx):
+    """Main-namespace titles some other page pulls in with {{:Title}} (whole) or {{#lst:Title|…}} (a section)."""
+    found = set()
+    for page, r in ctx.main.items():
+        for m in re.finditer(r"\{\{\s*(?::|#lsth?\s*:)\s*([^|{}\n]+?)\s*(?:\||\}\})", r.get("text", "")):
+            name = m.group(1).strip().replace("_", " ")
+            if name in ctx.main and name != page:
+                found.add(name)
+    return found
+
+
 def build_rites(ctx):
     out = []
+    transcluded = transcluded_pages(ctx)
+    skipped = {}
     for page, r in ctx.main.items():
         text = r.get("text", "")
         if redirect_target(text):
             continue
+        why = unpublished(ctx, page, r, transcluded)
+        if why:
+            if re.search(r"\{\{\s*(仪式新|仪式|带剧情的事件|事件|随机事件|政务卡|复杂仪式开头模板)\s*[|\n]", text):
+                skipped[page] = why
+            continue
+        # comments are invisible on the wiki, and a "}}" inside one would end a template early
+        text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
         heads = [(m.start(), plain(m.group(2), page)) for m in re.finditer(r"^(={1,6})\s*(.*?)\s*\1\s*$", text, flags=re.M)]
 
         def heading_at(pos):
@@ -246,29 +312,43 @@ def build_rites(ctx):
                 else:
                     break
             return h
-        for name, i, j in iter_templates(text, ["仪式新", "仪式", "带剧情的事件", "事件"]):
+        for name, i, j in iter_templates(text, ["仪式新", "仪式", "带剧情的事件", "事件", "随机事件", "政务卡"]):
             src = text[i:j]
             if name in ("仪式新", "仪式"):
                 rec = rite_from_template(ctx, src, page, heading_at(i))
+            elif name == "随机事件":
+                rec = random_event_from_template(ctx, src, page)
+            elif name == "政务卡":
+                rec = policy_card_from_template(ctx, src, page)
             else:
                 rec = event_from_template(ctx, src, page, heading_at(i))
             if rec["title"] or rec["id"]:
                 out.append(rec)
         if "{{复杂仪式开头模板" in text:
             out += complex_rites(ctx, page, text)
-    # de-duplicate (the same template is sometimes transcluded on several pages)
-    seen, uniq = {}, []
+    for page, why in sorted(skipped.items()):
+        print(f"  rites: skipped {page} ({why})")
+    # de-duplicate: the same rite is often written out on several pages (a short entry on an overview page
+    # and the full one on its own page, or once on each character's page).  Keep the fullest description
+    # (the page name is not part of the description, or a longer page title would win a tie) and remember
+    # the other pages whose description is not the same, so the reader can compare them.
+    def core(rec):
+        return json.dumps({k: v for k, v in rec.items() if k not in ("page", "sec")}, ensure_ascii=False, sort_keys=True)
+    groups, order = {}, []
     for rec in out:
         key = (rec["kind"], rec["id"], rec["title"]) if rec["id"] else (rec["kind"], rec["page"], rec["title"], rec.get("pre", ""), rec.get("cond", ""))
-        if key in seen:
-            prev = seen[key]
-            if len(json.dumps(rec, ensure_ascii=False)) > len(json.dumps(prev, ensure_ascii=False)):
-                idx = uniq.index(prev)
-                uniq[idx] = rec
-                seen[key] = rec
-            continue
-        seen[key] = rec
-        uniq.append(rec)
+        if key not in groups:
+            groups[key] = []
+            order.append(key)
+        groups[key].append(rec)
+    uniq = []
+    for key in order:
+        recs = groups[key]
+        best = max(recs, key=lambda r: len(core(r)))   # max() keeps the first of equals
+        others = sorted({r["page"] for r in recs if r["page"] != best["page"] and core(r) != core(best)})
+        if others:
+            best["alt"] = others
+        uniq.append(best)
     return uniq
 
 

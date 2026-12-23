@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { DATA } from '../app/data';
 import { useDerived } from '../app/derive';
-import { toCN } from '../app/i18n';
+import { nameMatches, queryTerms } from '../app/search';
 import { isTrue } from '../engine/logic';
 import { ladderOptions, leanRange, resolveFruit, suggestPicks, type FruitInput, type LadderPick } from '../engine/fruit';
 import type { Lean, Legitimacy } from '../engine/types';
@@ -76,11 +76,11 @@ export function FruitPage() {
   const unavailable = (cond?: unknown) => !!cond && !isTrue(d.ev.eval(cond as never)) && d.ev.eval(cond as never) === 'never';
 
   const followers = new Set(Object.entries(d.state.chars).filter(([, c]) => c.status === 'follower').map(([n]) => n));
-  const needle = toCN(q.trim());
+  const terms = queryTerms(q);
   const picked = new Map(form.picks.map((p) => [p.name, p]));
   const chars = DATA.ladder.chars.filter((c) => {
     if (c.name === form.sultan || c.name === form.vizier) return false;
-    if (needle) return c.name.includes(needle);
+    if (terms.length) return nameMatches(c.name, terms);
     if (showAll || picked.has(c.name)) return true;
     return c.name.split('/').some((n) => followers.has(n));
   });
@@ -216,7 +216,11 @@ export function FruitPage() {
               </label>
               {form.picks.length > 0 && <button type="button" className="btn btn-mini" onClick={() => set({ picks: [] })}>{t('清空选择')}</button>}
             </div>
-            {chars.length === 0 && <p className="empty">{t('没有可列出的角色。到「我的状态」把追随者标为在队，或勾选显示全部。')}</p>}
+            {chars.length === 0 && (
+              <p className="empty" role="status">
+                {t(terms.length ? '阶梯上没有名字包含这些字的角色（已被选为苏丹或宰相的人不会列在这里）。' : '没有可列出的角色。到「我的状态」把追随者标为在队，或勾选显示全部。')}
+              </p>
+            )}
             <ul className="ladder">
               {chars.map((c) => {
                 const p = picked.get(c.name);
