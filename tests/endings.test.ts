@@ -134,6 +134,41 @@ describe('reachability', () => {
     expect(status(fresh({ day: 9 }), '收集者')).toBe('open');
   });
 
+  it('lets the escape leave with cards still in the box', () => {
+    // 出发！ takes the one card in hand; the wiki never asks for the box to be emptied first
+    const full = fresh({ ms: { '逃亡.接受逃离': true } });
+    expect(status(full, '逃往中国')).toBe('open');
+    expect(status(full, '逃往遥远的绿洲')).toBe('open');
+    const ev = new Evaluator(data, fresh({ ms: { '逃亡.接受逃离': true, '逃亡.打开城门的方法': true, '逃亡.目的地·中国': true, '逃亡.逃离苏丹的游戏': true } }));
+    expect(ev.milestone('逃亡.出发')).toBe('later');
+    const hazard = data.hazards.find((h) => h.id === '逃亡.苏丹卡过多')!;
+    expect(ev.eval(hazard.when!)).toBe('now');
+    const gone = new Evaluator(data, fresh({ ms: { '逃亡.逃离苏丹的游戏': true, '逃亡.出发': true } }));
+    expect(gone.eval(hazard.when!)).toBe('never');
+  });
+
+  it('follows the concubine lines past the card that opens them', () => {
+    const noSilver = fresh();
+    noSilver.deck!.left.纵欲 = { 金: 1, 银: 0, 铜: 0, 石: 2 };
+    expect(status(noSilver, '顺水推舟')).toBe('blocked');
+    expect(status(noSilver, '温柔乡')).toBe('blocked');
+    // the card is broken when the line opens, and 萨达尔尼 is gone before either ending
+    expect(status(noSilver, '一时大意')).toBe('blocked');
+    const asked = { ...noSilver, ms: { '其他.索要萨达尔尼': true, '其他.一尸两命': true }, chars: { 萨达尔尼: { status: 'dead' as const, tags: [] } } };
+    expect(status(asked, '顺水推舟')).toBe('ready');
+    expect(status(asked, '一时大意')).toBe('open');
+    const noGold = { ...asked, deck: { ...asked.deck!, left: { ...asked.deck!.left, 杀戮: { 金: 0, 银: 2, 铜: 2, 石: 2 } } } };
+    expect(status(noGold, '顺水推舟')).toBe('ready');
+    expect(status(noGold, '一时大意')).toBe('blocked');
+    // the gold card is broken by the acquittal itself
+    const acquitted = { ...noGold, ms: { ...asked.ms, '其他.欢愉的代价脱罪': true } };
+    expect(status(acquitted, '顺水推舟')).toBe('blocked');
+    expect(status(acquitted, '一时大意')).toBe('ready');
+    const ansuya = { ...noSilver, ms: { '造反.索要安苏亚': true } };
+    expect(status(ansuya, '温柔乡')).toBe('ready');
+    expect(status({ ...ansuya, ms: { '造反.索要安苏亚': true, '造反.安苏亚来访': true } }, '温柔乡')).toBe('blocked');
+  });
+
   it('needs 梅姬 for the escape', () => {
     const s = fresh({ chars: { 梅姬: { status: 'dead', tags: [] } } });
     expect(status(s, '逃往中国')).toBe('blocked');
@@ -151,6 +186,26 @@ describe('reachability', () => {
     const double = fresh({ ms: { '屠龙.与龙相关的会面': true, '屠龙.双人线': true }, shop: { 神之侧身像: true } });
     expect(status(double, '英雄之国')).toBe('open');
     expect(status(double, '完美幻梦')).toBe('blocked');
+  });
+
+  it('ends the double dragon line when the dragon gets away', () => {
+    const ms = { '屠龙.与龙相关的会面': true, '屠龙.双人线': true, '屠龙.屠龙之书': true, '屠龙.梦中的考验': true, '屠龙.双人准备': true };
+    expect(status(fresh({ ms }), '神圣的牺牲')).toBe('open');
+    expect(status(fresh({ ms }), '屠龙的莽行')).toBe('open');
+    const fled = fresh({ ms, facts: { '屠龙.火龙未死': true } });
+    for (const name of ['幸福', '孤星', '神圣的牺牲', '屠龙的莽行', '英雄之国']) expect(status(fled, name), name).toBe('blocked');
+  });
+
+  it('keeps the lily line for a 酒与肉 with 梅姬 alone, and the star line for the right answers', () => {
+    const ev = new Evaluator(data, fresh({ ms: { '屠龙.酒与肉': true }, facts: { '屠龙.百合前提已错过': true } }));
+    expect(ev.milestone('屠龙.百合线')).toBe('never');
+    expect(ev.milestone('屠龙.单人线')).toBe('later');
+    // 酒与肉 only needs 阿迪莱 in the party, not both of her self-examinations
+    expect(new Evaluator(data, fresh()).milestone('屠龙.酒与肉')).toBe('later');
+    const lost = fresh({ facts: { 鲁梅拉星灵线已断: true } });
+    expect(status(lost, '幸福')).toBe('blocked');
+    expect(status(lost, '孤星')).toBe('blocked');
+    expect(status(lost, '神圣的牺牲')).toBe('open');
   });
 
   it('makes the two god descents mutually exclusive', () => {

@@ -69,7 +69,7 @@ export function ShopEditor() {
   const items = DATA.shop.filter((i) => i.relevant);
   return (
     <div>
-      <p className="hint">{t('只列出会改变可达结局的 11 项；其余增益类商品不用填。')}</p>
+      <p className="hint">{t(`只列出会改变可达结局的 ${items.length} 项；其余增益类商品不用填。`)}</p>
       <ul className="shop-list">
         {items.map((i) => (
           <li key={i.name} className={s.shop[i.name] ? 'on' : ''}>

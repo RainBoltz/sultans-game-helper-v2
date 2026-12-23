@@ -617,7 +617,8 @@ def build_shop(ctx):
         name = plain(named.get("条目名称", ""), "命运商店")
         if not name:
             continue
-        note = ctx.rich(named.get("备注", ""), "命运商店")
+        # 备注 is the editors' summary of the effect; a few entries only have the in-game text (描述文本)
+        note = ctx.rich(named.get("备注", "") or named.get("描述文本", ""), "命运商店")
         note = "\n".join(x.lstrip("* ").strip() for x in note.split("\n") if x.strip())
         price = re.search(r"\d+", named.get("价格", "") or "")
         out.append({"name": name, "kind": pos[0] if pos else "", "target": pos[2] if len(pos) > 2 else "",
