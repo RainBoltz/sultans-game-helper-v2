@@ -353,6 +353,18 @@ def build_rites(ctx):
             print(f"  rites: {rec['title']} on {rec['page']} carries id {rec['id']} (that is {own_title[rec['id']]}); filed under {own_id[t]}")
             rec["id"] = own_id[t]
 
+    # The other way round: the rite's own page forgot the number, and the only place that states it is the short
+    # entry on an overview page.  When every numbered entry of that title agrees on one id, the full page is that rite.
+    ids_of = {}
+    for rec in out:
+        if rec["kind"] == "rite" and rec["id"]:
+            ids_of.setdefault(norm(rec["title"]), set()).add(rec["id"])
+    for rec in out:
+        t = norm(rec["title"])
+        if rec["kind"] == "rite" and not rec["id"] and norm(rec["page"]) == t and len(ids_of.get(t, ())) == 1:
+            rec["id"] = next(iter(ids_of[t]))
+            print(f"  rites: {rec['title']} has no id on its own page; took {rec['id']} from the overview entry")
+
     # the same rite under one id may be titled with different brackets, or by its disambiguated page name
     # ("直面苏丹(改朝换代)" on its own page, "直面苏丹" elsewhere): those are one entry
     titles_of = {}

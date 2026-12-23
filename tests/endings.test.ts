@@ -201,6 +201,56 @@ describe('planner', () => {
     expect(ids).not.toContain('造反.于黎明前');
   });
 
+  it('leaves a dead branch out of the guide while the ending is still within reach', () => {
+    // the dragon head is the legitimacy: the siege chain is closed, 帷幕之后 is reached through 试刃之锋
+    const head = fresh({ legitimacy: '火龙头颅', ms: { '屠龙.龙头的归属': true } });
+    expect(status(head, '罪己')).toBe('open');
+    const plan = stepsFor(head, '罪己');
+    expect(plan.steps.filter((s) => s.state === 'lost').map((s) => s.id)).toEqual([]);
+    expect(plan.steps.map((s) => s.id)).toContain('屠龙.试刃之锋');
+    expect(plan.steps.map((s) => s.id)).not.toContain('造反.攻城');
+    // only the protagonist may rule with the dragon head: stepping aside is impossible
+    expect(status(head, '长夜将尽')).toBe('blocked');
+    expect(status(head, '无尽夜')).toBe('blocked');
+    expect(status(fresh(), '长夜将尽')).toBe('open');
+  });
+
+  it('keeps showing where the chain broke once the ending is out of reach', () => {
+    const s = fresh({ chars: { 奈费勒: { status: 'dead', tags: [] } } });
+    expect(status(s, '贤者之国')).toBe('blocked');
+    expect(stepsFor(s, '贤者之国').steps.some((x) => x.state === 'lost')).toBe(true);
+  });
+
+  it('lets another follower carry the sword once 剑之名 is done', () => {
+    const s = fresh({ ms: { '誓言.纠纷的任务': true, '誓言.烂纸头': true, '誓言.剑之名': true }, chars: { 流浪剑客: { status: 'dead', tags: [] } } });
+    const ev = new Evaluator(data, s);
+    expect(ev.milestone('誓言.誓言的呼唤')).not.toBe('never');
+    expect(ev.milestone('造反.正当性·誓言之证')).toBe('never');
+  });
+
+  it('closes the oath line when 鲁梅拉 ascends before 烂纸头', () => {
+    const before = fresh({ ms: { '誓言.纠纷的任务': true }, facts: { 鲁梅拉已飞升: true } });
+    expect(new Evaluator(data, before).milestone('誓言.剑之名')).toBe('never');
+    const after = fresh({ ms: { '誓言.纠纷的任务': true, '誓言.烂纸头': true }, facts: { 鲁梅拉已飞升: true } });
+    expect(new Evaluator(data, after).milestone('誓言.剑之名')).not.toBe('never');
+  });
+
+  it('counts the secret passage as having got past the sieges', () => {
+    const base = fresh({ legitimacy: '金征服', ms: { '造反.正当性·金征服': true, '造反.于黎明前': true, '造反.集结部队': true, '造反.准备部队': true, '造反.誓师': true } });
+    expect(status(base, '战败者之血')).not.toBe('blocked');
+    const through = setMilestone(base, data, '造反.古老的道路', true);
+    expect(through.ms['造反.攻城']).toBe(true);
+    expect(status(through, '战败者之血')).toBe('blocked');
+    expect(status(through, '谋逆者之血')).toBe('blocked');
+    expect(new Evaluator(data, through).available('造反.击败苏丹')).toBe(true);
+  });
+
+  it('loses 革命的构思 when the nursery was built through another line first', () => {
+    const s = fresh({ facts: { '造反.苗圃已另建': true } });
+    expect(status(s, '贤者之国')).toBe('blocked');
+    expect(status(s, '征服者的奖赏')).toBe('open');
+  });
+
   it('calls a step optional only when the ending does not depend on it', () => {
     const rumeila = (ending: string) => stepsFor(fresh(), ending).steps.find((s) => s.id === '屠龙.鲁梅拉飞升');
     expect(data.milestones['屠龙.鲁梅拉飞升'].optional).toBe(true);
