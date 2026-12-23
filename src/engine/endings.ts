@@ -1,5 +1,5 @@
 import { Evaluator, isTrue, type Truth } from './logic';
-import type { AvoidRule, Ending, EndingVariant, Requirement } from './types';
+import type { AvoidRule, Ending, EndingVariant, Requirement, Tier } from './types';
 
 /**
  * ready   – every checkable prerequisite holds; only the final choices are left
@@ -40,6 +40,22 @@ export interface EndingResult {
   best: VariantResult;
   variants: VariantResult[];
 }
+
+const TIER_ORDER: Tier[] = ['大胜', '小胜', '其他', '失败'];
+
+/**
+ * The ratings an ending can still get in this run, best first.  There is one, except where the wiki rates the
+ * variants apart: 人之国 is a 大胜 with 芮尔 as vizier and a 小胜 with 阿里木.
+ */
+export function tiersOf(r: EndingResult): Tier[] {
+  const live = r.variants.filter((v) => v.status !== 'blocked');
+  const seen = new Set((live.length ? live : r.variants).map((v) => v.variant.tier ?? r.ending.tier));
+  if (!seen.size) seen.add(r.ending.tier);
+  return TIER_ORDER.filter((x) => seen.has(x));
+}
+
+/** The best of them: what the ending counts as when every ending is counted once. */
+export const tierOf = (r: EndingResult): Tier => tiersOf(r)[0];
 
 export function evalVariant(ev: Evaluator, variant: EndingVariant, index = 0): VariantResult {
   const reqs = variant.requires.map((req) => ({ req, truth: ev.eval(req.cond) }));

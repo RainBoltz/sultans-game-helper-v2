@@ -140,7 +140,12 @@ export class Planner {
         if (g.length) visitMs(cheapest(g));
       }
     };
-    curatedSteps.forEach(visitMs);
+    // A lost step of the usual chain says where a blocked ending broke.  While the ending can still be
+    // reached it only means "another way round is being taken": leave it out and let the targets below
+    // pull in the branch that is still alive.
+    const reachable = targets.every((c) => this.ev.eval(c) !== 'never');
+    const usual = reachable ? curatedSteps.filter((id) => this.ev.done(id) || this.ev.milestone(id) !== 'never') : curatedSteps;
+    usual.forEach(visitMs);
     targets.forEach(visitCond);
     const steps: PlanStep[] = order.map((id) => {
       const ms = this.ev.data.milestones[id] ?? null;

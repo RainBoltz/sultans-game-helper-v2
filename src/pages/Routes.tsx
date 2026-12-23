@@ -1,8 +1,9 @@
 import { DATA, MS_BY_ROUTE, ROUTE_BY_SLUG, ROUTE_SLUG, endingSlug } from '../app/data';
 import { displayStatus, isVictory, useDerived } from '../app/derive';
 import { href } from '../app/router';
+import { tiersOf } from '../engine/endings';
 import type { PlanStep } from '../engine/planner';
-import { Empty, Icon, Link, Panel, Rich, StatusPill, TierBadge, WikiLink, useT } from '../ui/common';
+import { Empty, Icon, Link, Panel, Rich, StatusPill, TierBadges, WikiLink, useT } from '../ui/common';
 import { StepList } from '../ui/StepList';
 
 export function RoutesPage() {
@@ -98,7 +99,7 @@ export function RouteDetail({ slug }: { slug: string }) {
               {ends.map((r) => (
                 <li key={r.ending.name}>
                   <Link to={href('ending', endingSlug(r.ending))} className="mini-ending">
-                    <TierBadge tier={r.ending.tier} />
+                    <TierBadges tiers={tiersOf(r)} />
                     <span>{t(r.ending.name)}</span>
                     <StatusPill status={displayStatus(r)} risk={r.ending.tier === '失败'} />
                   </Link>

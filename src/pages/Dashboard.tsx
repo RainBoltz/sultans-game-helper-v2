@@ -3,11 +3,11 @@ import { displayStatus, handDeadlines, isVictory, setupProgress, useDerived, typ
 import { href } from '../app/router';
 import { setSettings, togglePinned, update, useSettings } from '../app/store';
 import { DIFFICULTY_NAME } from '../engine/describe';
-import type { EndingResult } from '../engine/endings';
+import { tiersOf, type EndingResult } from '../engine/endings';
 import { cardDeadline, patch } from '../engine/state';
 import type { Hazard } from '../engine/types';
 import { tickMilestone } from '../ui/CondView';
-import { Check, EndingLink, Fold, Icon, Link, Panel, Rich, StatusPill, TierBadge, useT } from '../ui/common';
+import { Check, EndingLink, Fold, Icon, Link, Panel, Rich, StatusPill, TierBadges, useT } from '../ui/common';
 import { DeckStrip } from '../ui/editors';
 
 const STARTERS = ['无数次', '逃往遥远的绿洲', '征服者的奖赏', '幸福'];
@@ -162,7 +162,7 @@ function Target({ r, d }: { r: EndingResult; d: Derived }) {
   return (
     <li className={'target target-' + status}>
       <div className="target-head">
-        <TierBadge tier={r.ending.tier} />
+        <TierBadges tiers={tiersOf(r)} />
         <EndingLink name={r.ending.name} className="target-name" />
         <StatusPill status={status} risk={r.ending.tier === '失败'} />
         <button type="button" className="icon-btn on" title={t('取消钉选')} onClick={() => togglePinned(r.ending.name)}>
@@ -218,7 +218,7 @@ function Targets({ d }: { d: Derived }) {
           <ul className="starter">
             {starters.map((r) => (
               <li key={r.ending.name}>
-                <TierBadge tier={r.ending.tier} />
+                <TierBadges tiers={tiersOf(r)} />
                 <EndingLink name={r.ending.name} />
                 <button type="button" className="btn btn-mini" onClick={() => togglePinned(r.ending.name)}>
                   <Icon name="star" />

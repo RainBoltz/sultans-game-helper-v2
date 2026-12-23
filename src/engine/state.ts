@@ -1,5 +1,5 @@
-import { SULTAN_RANKS, SULTAN_TYPES } from './logic';
-import type { CharStatus, Cond, CoreData, DeckState, GameState, Legitimacy, SultanRank, SultanType } from './types';
+import { OPENING_FOLLOWERS, SULTAN_RANKS, SULTAN_TYPES } from './logic';
+import type { CharStatus, Cond, CoreData, DeckState, GameState, Legitimacy, Opening, SultanRank, SultanType } from './types';
 
 export const STAT_NAMES = ['权势', '善名', '恶名', '侠名', '灵视', '金币'] as const;
 
@@ -22,9 +22,10 @@ export function defaultDeck(shop: Record<string, boolean> = {}): DeckState {
 
 export function emptyState(name = '我的存档'): GameState {
   return {
-    version: 1,
+    version: 2,
     name,
     difficulty: 'normal',
+    opening: null,
     day: null,
     stats: { 权势: 0, 善名: 0, 恶名: 0, 侠名: 0, 灵视: 0, 金币: 0 },
     shop: {},
@@ -40,6 +41,21 @@ export function emptyState(name = '我的存档'): GameState {
   };
 }
 
+/**
+ * Version 1 had one step for "正教.成为教领" (getting 纯净之神, which starts the descent) and one for the whole
+ * tower.  They are now 神降开始 → 成为教领 → 觐见苏丹 → 神临之塔: carry the old ticks over to what they meant.
+ */
+function migrateV1(ms: Record<string, boolean>) {
+  const tower = !!ms['正教.神临之塔'];
+  if (ms['正教.成为教领'] || tower) {
+    ms['正教.神降开始'] = true;
+    if (tower) {
+      ms['正教.成为教领'] = true;
+      ms['正教.觐见苏丹'] = true;
+    } else delete ms['正教.成为教领'];
+  }
+}
+
 /** Accepts anything that was once saved/exported and returns a well-formed state. */
 export function normalizeState(raw: unknown): GameState {
   const base = emptyState();
@@ -49,6 +65,7 @@ export function normalizeState(raw: unknown): GameState {
     ...base,
     name: typeof r.name === 'string' ? r.name : base.name,
     difficulty: r.difficulty === 'easy' || r.difficulty === 'hard' ? r.difficulty : 'normal',
+    opening: r.opening === '保守' || r.opening === '激进' ? r.opening : null,
     day: typeof r.day === 'number' && r.day >= 1 ? Math.floor(r.day) : null,
     stats: { ...base.stats },
     shop: {},
@@ -77,6 +94,7 @@ export function normalizeState(raw: unknown): GameState {
   bools(r.items, out.items, false);
   bools(r.ms, out.ms, false);
   bools(r.facts, out.facts, false);
+  if ((r as { version?: number }).version !== 2) migrateV1(out.ms);
   if (r.chars && typeof r.chars === 'object') {
     for (const [k, v] of Object.entries(r.chars as Record<string, { status?: CharStatus; tags?: unknown }>)) {
       if (!v || typeof v !== 'object') continue;
@@ -169,6 +187,16 @@ export function applyGrants(state: GameState, grants: string[]): GameState {
     }
   }
   return touch({ ...state, items, chars });
+}
+
+/** Records the opening choice and marks its companions as followers (unless they were already answered). */
+export function setOpening(state: GameState, opening: Opening | null): GameState {
+  let chars = state.chars;
+  for (const name of opening ? OPENING_FOLLOWERS[opening] : []) {
+    const cur = chars[name] ?? { status: 'unknown' as CharStatus, tags: [] };
+    if (cur.status === 'unknown') chars = { ...chars, [name]: { ...cur, status: 'follower' } };
+  }
+  return touch({ ...state, opening, chars });
 }
 
 export function setCharStatus(state: GameState, name: string, status: CharStatus): GameState {

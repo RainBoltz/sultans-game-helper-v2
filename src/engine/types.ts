@@ -6,6 +6,8 @@ export type SultanType = '纵欲' | '奢靡' | '征服' | '杀戮';
 export type SultanRank = '金' | '银' | '铜' | '石';
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export type Legitimacy = '金征服' | '弑君的计划' | '革命的计划' | '誓言之证' | '火龙头颅';
+/** The companions chosen in the opening: 保守 = the three slaves (铁头, 快脚, 小圆), 激进 = the young noble 法拉杰. */
+export type Opening = '保守' | '激进';
 
 /** Condition expression (see docs/data-model.md). */
 export type Cond =
@@ -16,7 +18,8 @@ export type Cond =
   | { ms: string }
   | { fact: string }
   | { char: string; is: 'alive' | 'dead' | 'follower' | 'notFollower' }
-  | { char: string; tag: string }
+  /** `living`: a dead character's tag no longer counts (someone who has to act, not a memory of what happened) */
+  | { char: string; tag: string; living?: boolean }
   | { item: string; rank?: SultanRank }
   | { stat: StatName; op: CmpOp; value: number }
   | { sum: StatName[]; op: CmpOp; value: number }
@@ -24,7 +27,8 @@ export type Cond =
   | { day: { op: CmpOp; value: number } }
   | { sultanCard: { type: SultanType | '任意'; rank: SultanRank | '任意' } }
   | { cardsLeft: { op: CmpOp; value: number } }
-  | { difficulty: Difficulty };
+  | { difficulty: Difficulty }
+  | { opening: Opening };
 
 export interface Milestone {
   id: string;
@@ -67,6 +71,8 @@ export interface AvoidRule {
 
 export interface EndingVariant {
   label: string | null;
+  /** set when the wiki rates this way of reaching the ending differently from the ending as a whole */
+  tier?: Tier;
   how: string;
   requires: Requirement[];
   avoid: AvoidRule[];
@@ -75,7 +81,7 @@ export interface EndingVariant {
   /** wiki pages this variant was written from (besides the ending's own page) */
   sources: string[];
   /** set for endings decided in 果实: lets the UI open the calculator pre-filled */
-  fruit?: { legit: Legitimacy[]; sultan: string; vizier: string; lean: Lean | null };
+  fruit?: { legit: Legitimacy[]; sultan: string; vizier: string; lean: Lean | null; promote?: string[] };
 }
 
 export type Tier = '大胜' | '小胜' | '失败' | '其他';
@@ -88,7 +94,7 @@ export interface Ending {
   /** game-internal ending numbers as listed on the wiki */
   ids: number[];
   /** the wiki's own wording of the conditions, one entry per 结局差分 */
-  wikiCond: { label: string | null; cond: string }[];
+  wikiCond: { label: string | null; cond: string; tier?: Tier }[];
   variants: EndingVariant[];
 }
 
@@ -145,6 +151,8 @@ export interface LadderOption {
   tradition: number;
   effect: string;
   ending?: string;
+  /** where the wiki disagrees with itself about this option */
+  note?: string;
 }
 
 export interface LadderChar {
@@ -169,7 +177,10 @@ export interface FruitRule {
   /** characters that must be promoted in 阶梯 */
   promote?: string[];
   ending: string;
+  /** which 结局差分 of the ending's wiki page this row is */
   variant?: string;
+  /** filled in by the build when that 差分 is rated differently from the ending as a whole */
+  tier?: Tier;
   note?: string;
 }
 
@@ -179,7 +190,7 @@ export interface FruitData {
   sultans: { id: string; legit: Legitimacy[]; cond?: Cond | null; note?: string }[];
   viziers: { id: string; cond?: Cond | null; note?: string; onlyLegit?: Legitimacy[] }[];
   intrinsic: LeanItem[];
-  fears: (LeanItem & { forceBalance?: boolean; item: string })[];
+  fears: (LeanItem & { forceBalance?: boolean; item: string; note?: string })[];
   faiths: (LeanItem & { item: string; note?: string })[];
   statRules: { cond: string; title: string; reform: number; tradition: number; test: Cond }[];
   rules: FruitRule[];
@@ -222,9 +233,11 @@ export interface DeckState {
 }
 
 export interface GameState {
-  version: 1;
+  version: 2;
   name: string;
   difficulty: Difficulty;
+  /** which companions the run started with; null = not answered yet */
+  opening: Opening | null;
   day: number | null;
   stats: Record<StatName, number>;
   /** fate-shop items: true = active this run, false = not active, missing = not answered yet */

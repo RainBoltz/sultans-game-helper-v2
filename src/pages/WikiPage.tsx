@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { DATA, useEncyclopedia, type Encyclopedia, type GameCard, type Rite } from '../app/data';
-import { toCN } from '../app/i18n';
 import { href } from '../app/router';
+import { queryTerms, riteSnippet, searchCards, searchRites, type RiteHit, type Term } from '../app/search';
 import { Icon, Link, Panel, Segmented, WikiLink, useT } from '../ui/common';
 import { RiteBody, riteSlug } from '../ui/RiteCard';
 
@@ -9,12 +9,26 @@ type Kind = 'all' | 'rite' | 'event' | 'card';
 const memory: { q: string; kind: Kind } = { q: '', kind: 'all' };
 const SAMPLES = ['于黎明前', '心灵之战', '受孕', '龙眼', '逃离', '苏丹的猜忌'];
 
-function score(title: string, page: string, needle: string): number {
-  if (title === needle) return 0;
-  if (title.startsWith(needle)) return 1;
-  if (title.includes(needle)) return 2;
-  if (page.includes(needle)) return 3;
-  return 9;
+const MAX_RITES = 60;
+const MAX_CARDS = 30;
+
+/** A result whose words were found in the text rather than the title shows where. */
+function Found({ hit, terms }: { hit: RiteHit; terms: Term[] }) {
+  const t = useT();
+  const snip = hit.rank === 4 ? riteSnippet(hit.rite, terms) : null;
+  if (!snip) return null;
+  // convert the passage as a whole so the marked words read exactly as they do in the entry
+  const full = t(snip.before + snip.hit + snip.after);
+  const a = snip.before.length;
+  const b = a + snip.hit.length;
+  return (
+    <span className="wiki-snippet">
+      <em>{t(snip.label)}</em>
+      {full.slice(0, a)}
+      <mark>{full.slice(a, b)}</mark>
+      {full.slice(b)}
+    </span>
+  );
 }
 
 function findRite(enc: Encyclopedia, slug: string): { rite: Rite; index: number } | null {
@@ -51,6 +65,7 @@ function CardRow({ c }: { c: GameCard }) {
     <li className="wiki-card">
       <span className="kind kind-card">{t(c.type === 'char' ? '角色' : c.type === 'sudan' ? '苏丹卡' : '物品')}</span>
       <WikiLink page={c.name}>{t(c.name)}</WikiLink>
+      {c.title && c.title !== c.name ? <span className="card-title">{t(c.title)}</span> : null}
       {c.rare ? <span className="muted">{t(RARE[c.rare] ?? '')}</span> : null}
       <span className="wiki-tags">
         {tags.slice(0, 10).map(([k, v]) => (
@@ -70,16 +85,21 @@ export function WikiPage({ slug }: { slug: string }) {
   const [q, setQ] = useState(memory.q);
   const [kind, setKind] = useState<Kind>(memory.kind);
   Object.assign(memory, { q, kind });
-  const needle = toCN(q.trim());
+  const terms = useMemo(() => queryTerms(q), [q]);
+  const needle = terms.length > 0;
   const found = useMemo(() => {
-    if (enc.status !== 'ready' || !needle) return { rites: [] as { rite: Rite; index: number }[], cards: [] as GameCard[], more: 0 };
-    const rites = enc.value.rites
-      .map((rite, index) => ({ rite, index, s: score(rite.title, rite.page, needle) }))
-      .filter((x) => x.s < 9 && (kind === 'all' || kind === x.rite.kind))
-      .sort((a, b) => a.s - b.s || a.rite.title.length - b.rite.title.length);
-    const cards = kind === 'all' || kind === 'card' ? enc.value.cards.filter((c) => c.name.includes(needle)).sort((a, b) => a.name.length - b.name.length) : [];
-    return { rites: kind === 'card' ? [] : rites.slice(0, 60), cards: cards.slice(0, 30), more: Math.max(0, rites.length - 60) + Math.max(0, cards.length - 30) };
-  }, [enc, needle, kind]);
+    if (enc.status !== 'ready' || !terms.length) return { rites: [] as RiteHit[], cards: [] as GameCard[], riteTotal: 0, cardTotal: 0, inTitle: 0 };
+    const rites = kind === 'card' ? [] : searchRites(enc.value.rites, q, kind);
+    const cards = kind === 'all' || kind === 'card' ? searchCards(enc.value.cards, q) : [];
+    return {
+      rites: rites.slice(0, MAX_RITES),
+      cards: cards.slice(0, MAX_CARDS),
+      riteTotal: rites.length,
+      cardTotal: cards.length,
+      inTitle: rites.filter((h) => h.rank < 4).length,
+    };
+  }, [enc, q, terms, kind]);
+  const more = Math.max(0, found.riteTotal - MAX_RITES) + Math.max(0, found.cardTotal - MAX_CARDS);
   const selected = enc.status === 'ready' ? findRite(enc.value, slug) : null;
 
   return (
@@ -93,7 +113,7 @@ export function WikiPage({ slug }: { slug: string }) {
       <div className="filters">
         <label className="search">
           <Icon name="search" />
-          <input id="wiki-search" type="search" value={q} placeholder={t('搜寻仪式、事件或卡牌名称')} onChange={(e) => setQ(e.target.value)} />
+          <input id="wiki-search" type="search" value={q} placeholder={t('搜寻仪式、事件、卡牌：名称或内文，可用空格分开多个词')} onChange={(e) => setQ(e.target.value)} />
         </label>
         <Segmented<Kind>
           label="种类"
@@ -144,20 +164,21 @@ export function WikiPage({ slug }: { slug: string }) {
       )}
       {needle && enc.status === 'ready' && (
         <>
-          {found.rites.length + found.cards.length === 0 && <p className="empty">{t('找不到符合的条目。')}</p>}
-          {found.rites.length > 0 && (
-            <ul className="wiki-results">
-              {found.rites.map(({ rite, index }) => (
-                <li key={rite.key}>
-                  <Link to={href('wiki', riteSlug(rite, index))} className="wiki-result">
-                    <span className={'kind kind-' + rite.kind}>{t(rite.kind === 'rite' ? '仪式' : '事件')}</span>
-                    <b>{t(rite.title)}</b>
-                    <span className="muted">{t(rite.page)}</span>
-                    {rite.ends && rite.ends.length > 0 && <span className="chip">{t(`结局 ${rite.ends.length}`)}</span>}
-                  </Link>
-                </li>
-              ))}
-            </ul>
+          {found.riteTotal + found.cardTotal === 0 ? (
+            <p className="empty" role="status">
+              {t(kind === 'all' ? '找不到符合的条目。试试更短的关键字，或用空格分开多个词。' : '这个种类里找不到符合的条目。换成「全部」再试试。')}
+            </p>
+          ) : (
+            <p className="hint" role="status">
+              {t(
+                [
+                  found.riteTotal > 0 ? `仪式与事件 ${found.riteTotal} 笔` + (found.inTitle < found.riteTotal ? `（标题符合 ${found.inTitle}，其余是内文提到）` : '') : '',
+                  found.cardTotal > 0 ? `卡牌 ${found.cardTotal} 张` : '',
+                ]
+                  .filter(Boolean)
+                  .join('，'),
+              )}
+            </p>
           )}
           {found.cards.length > 0 && (
             <ul className="wiki-cards">
@@ -166,7 +187,22 @@ export function WikiPage({ slug }: { slug: string }) {
               ))}
             </ul>
           )}
-          {found.more > 0 && <p className="hint">{t(`还有 ${found.more} 笔没有列出，请把关键字打得更完整。`)}</p>}
+          {found.rites.length > 0 && (
+            <ul className="wiki-results">
+              {found.rites.map((hit) => (
+                <li key={hit.rite.key}>
+                  <Link to={href('wiki', riteSlug(hit.rite, hit.index))} className="wiki-result">
+                    <span className={'kind kind-' + hit.rite.kind}>{t(hit.rite.kind === 'rite' ? '仪式' : '事件')}</span>
+                    <b>{t(hit.rite.title)}</b>
+                    <span className="muted">{t(hit.rite.page)}</span>
+                    {hit.rite.ends && hit.rite.ends.length > 0 && <span className="chip">{t(`结局 ${hit.rite.ends.length}`)}</span>}
+                    <Found hit={hit} terms={terms} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          {more > 0 && <p className="hint">{t(`还有 ${more} 笔没有列出，请把关键字打得更完整。`)}</p>}
         </>
       )}
     </div>

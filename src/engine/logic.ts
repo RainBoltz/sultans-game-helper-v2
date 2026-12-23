@@ -1,4 +1,4 @@
-import type { CmpOp, Cond, CoreData, GameState, Legitimacy, SultanRank, SultanType } from './types';
+import type { CmpOp, Cond, CoreData, GameState, Legitimacy, Opening, SultanRank, SultanType } from './types';
 
 /**
  * Four-valued truth used everywhere in the engine:
@@ -111,6 +111,13 @@ function countCards(state: GameState, type: SultanType | '任意', rank: SultanR
   return n;
 }
 
+/** Who each opening choice puts in your hand on day one (wiki: 开场演出 · 初始追随者). */
+export const OPENING_FOLLOWERS: Record<Opening, string[]> = { 保守: ['铁头', '快脚', '小圆'], 激进: ['法拉杰'] };
+/** The two sets never appear among the followers of the same run (wiki: 主角). */
+const OPENING_OF: Record<string, Opening> = Object.fromEntries(
+  (Object.keys(OPENING_FOLLOWERS) as Opening[]).flatMap((o) => OPENING_FOLLOWERS[o].map((name) => [name, o])),
+);
+
 const LEGIT_FACT = /^正当性=(.+)$/;
 
 /**
@@ -219,9 +226,12 @@ export class Evaluator {
     if ('char' in c) {
       const ch = this.state.chars[c.char];
       const status = ch?.status ?? 'unknown';
+      // a companion of the other opening never joins this run (unless the player says they are with them)
+      const absent = this.state.opening != null && OPENING_OF[c.char] != null && OPENING_OF[c.char] !== this.state.opening && status === 'unknown';
       if ('tag' in c) {
+        if (c.living && status === 'dead') return 'never';
         if (ch?.tags.includes(c.tag)) return 'now';
-        return status === 'dead' ? 'never' : 'later';
+        return status === 'dead' || absent ? 'never' : 'later';
       }
       switch (c.is) {
         case 'alive':
@@ -229,7 +239,7 @@ export class Evaluator {
         case 'dead':
           return status === 'dead' ? 'yes' : 'later';
         case 'follower':
-          return status === 'follower' ? 'now' : status === 'dead' ? 'never' : 'later';
+          return status === 'follower' ? 'now' : status === 'dead' || absent ? 'never' : 'later';
         case 'notFollower':
           return status === 'follower' ? 'later' : 'now';
       }
@@ -266,6 +276,7 @@ export class Evaluator {
       return shrinking(n, c.cardsLeft.op, c.cardsLeft.value);
     }
     if ('difficulty' in c) return this.state.difficulty === c.difficulty ? 'yes' : 'never';
+    if ('opening' in c) return this.state.opening == null ? 'later' : this.state.opening === c.opening ? 'yes' : 'never';
     return 'later';
   }
 }

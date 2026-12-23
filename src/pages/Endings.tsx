@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
-import { DATA, endingSlug } from '../app/data';
+import { DATA, GROUP_BY_ID, endingSlug } from '../app/data';
 import { displayStatus, useDerived, type Derived, type DisplayStatus } from '../app/derive';
-import { toCN } from '../app/i18n';
+import { endingText, hasAll, queryTerms, type Term } from '../app/search';
 import { href } from '../app/router';
 import { togglePinned, useApp } from '../app/store';
-import type { EndingResult } from '../engine/endings';
-import type { EndingGroup, Tier } from '../engine/types';
-import { Icon, Link, Segmented, StatusPill, TierBadge, useT } from '../ui/common';
+import { tiersOf, type EndingResult } from '../engine/endings';
+import type { Ending, EndingGroup, Tier } from '../engine/types';
+import { Icon, Link, Segmented, StatusPill, TierBadges, useT } from '../ui/common';
 
 type StatusFilter = 'all' | 'live' | 'ready' | 'blocked';
 type TierFilter = 'all' | '大胜' | '小胜' | '失败';
@@ -24,7 +24,7 @@ function EndingCard({ r, d, collected }: { r: EndingResult; d: Derived; collecte
     <li className={'ecard ecard-' + status + (r.ending.tier === '失败' ? ' ecard-risk' : '') + (collected ? ' collected' : '')}>
       <Link to={href('ending', endingSlug(r.ending))} className="ecard-link">
         <span className="ecard-top">
-          <TierBadge tier={r.ending.tier} />
+          <TierBadges tiers={tiersOf(r)} />
           <StatusPill status={status} detail={detail} risk={r.ending.tier === '失败'} />
         </span>
         <span className="ecard-name">{t(r.ending.name)}</span>
@@ -82,6 +82,19 @@ function Group({ group, list, d, collected }: { group: EndingGroup; list: Ending
 
 const ORDER: Record<DisplayStatus, number> = { ready: 0, open: 1, anytime: 2, blocked: 3 };
 
+/** What each ending can be found by, built the first time somebody searches. */
+let endingIndex: Map<string, string> | null = null;
+function endingMatches(e: Ending, terms: Term[]): boolean {
+  if (!terms.length) return true;
+  endingIndex ??= new Map(
+    DATA.endings.map((x) => [
+      x.name,
+      endingText(x, [GROUP_BY_ID.get(x.group)?.title ?? '', ...x.variants.flatMap((v) => v.steps.map((id) => DATA.milestones[id]?.title ?? ''))]),
+    ]),
+  );
+  return hasAll(endingIndex.get(e.name) ?? '', terms);
+}
+
 export function Endings() {
   const t = useT();
   const d = useDerived();
@@ -92,19 +105,15 @@ export function Endings() {
   const [hideCollected, setHide] = useState(memory.hideCollected);
   Object.assign(memory, { status, tier, q, hideCollected });
 
-  const needle = toCN(q.trim());
+  const terms = useMemo(() => queryTerms(q), [q]);
   const groups = useMemo(() => {
     const match = (r: EndingResult) => {
-      if (tier !== 'all' && r.ending.tier !== (tier as Tier)) return false;
+      if (tier !== 'all' && !tiersOf(r).includes(tier as Tier)) return false;
       if (status === 'live' && r.status === 'blocked') return false;
       if (status === 'ready' && r.status !== 'ready') return false;
       if (status === 'blocked' && r.status !== 'blocked') return false;
       if (hideCollected && collected[r.ending.name]) return false;
-      if (needle) {
-        const hay = r.ending.name + r.variants.map((v) => v.variant.how + (v.variant.label ?? '')).join('') + r.ending.wikiCond.map((w) => w.cond).join('');
-        if (!hay.includes(needle)) return false;
-      }
-      return true;
+      return endingMatches(r.ending, terms);
     };
     return DATA.groups
       .map((g) => ({
@@ -114,9 +123,20 @@ export function Endings() {
           .sort((a, b) => ORDER[displayStatus(a)] - ORDER[displayStatus(b)] || (b.best.total ? b.best.met / b.best.total : 0) - (a.best.total ? a.best.met / a.best.total : 0)),
       }))
       .filter((x) => x.list.length > 0);
-  }, [d, status, tier, needle, hideCollected, collected]);
+  }, [d, status, tier, terms, hideCollected, collected]);
 
   const shown = groups.reduce((a, g) => a + g.list.length, 0);
+  const filtered = status !== 'all' || tier !== 'all' || hideCollected;
+  // how many the words alone would find, so an empty list can say whether the filters are to blame
+  const byWords = useMemo(
+    () => (terms.length ? d.results.filter((r) => endingMatches(r.ending, terms)).length : 0),
+    [d, terms],
+  );
+  const clearFilters = () => {
+    setStatus('all');
+    setTier('all');
+    setHide(false);
+  };
   const got = Object.keys(collected).length;
   return (
     <div className="page endings">
@@ -129,7 +149,7 @@ export function Endings() {
       <div className="filters">
         <label className="search">
           <Icon name="search" />
-          <input id="ending-search" type="search" value={q} placeholder={t('搜寻结局名称或条件，例如「奈费勒」「陶土钥匙」')} onChange={(e) => setQ(e.target.value)} />
+          <input id="ending-search" type="search" value={q} placeholder={t('搜寻结局名称或条件，例如「奈费勒 宰相」「陶土钥匙」')} onChange={(e) => setQ(e.target.value)} />
         </label>
         <Segmented<StatusFilter>
           label="状态"
@@ -173,7 +193,28 @@ export function Endings() {
           </a>
         ))}
       </nav>
-      {shown === 0 && <p className="empty">{t('没有符合筛选条件的结局。')}</p>}
+      {terms.length > 0 && shown > 0 && (
+        <p className="hint" role="status">
+          {t(`找到 ${shown} 个结局`)}
+          {filtered && byWords > shown && (
+            <>
+              {t(`（另有 ${byWords - shown} 个被上面的筛选排除）`)}
+              <button type="button" className="linkish" onClick={clearFilters}>{t('清除筛选')}</button>
+            </>
+          )}
+        </p>
+      )}
+      {shown === 0 && (
+        <div className="empty" role="status">
+          <p>{t(terms.length && byWords === 0 ? '没有结局的名称或条件包含这些字。试试更短的关键字，或用空格分开多个词。' : '没有符合筛选条件的结局。')}</p>
+          {terms.length > 0 && byWords > 0 && (
+            <p>
+              {t(`有 ${byWords} 个结局符合关键字，但被上面的筛选排除了。`)}
+              <button type="button" className="linkish" onClick={clearFilters}>{t('清除筛选')}</button>
+            </p>
+          )}
+        </div>
+      )}
       {groups.map((g) => (
         <Group key={g.group.id} group={g.group} list={g.list} d={d} collected={collected} />
       ))}

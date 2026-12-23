@@ -59,6 +59,8 @@ export interface Rite {
   next?: string[];
   prev?: string[];
   ends?: string[];
+  /** other wiki pages that describe the same entry, in words that differ from the ones kept here */
+  alt?: string[];
 }
 export interface GameCard {
   id: number;

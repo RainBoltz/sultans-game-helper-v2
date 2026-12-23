@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as OpenCC from 'opencc-js';
-import { fruit } from '../data/curated/fruit';
+import { fruit, ladderOverrides } from '../data/curated/fruit';
 import { groups } from '../data/curated/groups';
 import { shopEffects } from '../data/curated/shop';
 import type { EndingDef, RouteFile, VariantDef } from '../data/dsl';
@@ -37,7 +37,7 @@ interface GenEnding {
   name: string;
   tier: Tier;
   ids: number[];
-  variants: { label: string | null; cond: string }[];
+  variants: { label: string | null; cond: string; tier?: Tier }[];
 }
 interface GenRite {
   id: number | string | null;
@@ -71,6 +71,12 @@ const pageExists = (title: string) => wikiTitles.has(title) || title in redirect
 const files: RouteFile[] = [rebellion, dragon, escape, cards, gods, dragoneye, misc];
 const problems: string[] = [];
 const warn: string[] = [];
+
+for (const o of ladderOverrides) {
+  const opts = genLadder.chars.find((c) => c.name === o.name)?.options.filter((x) => x.action === o.action) ?? [];
+  if (opts.length !== 1) problems.push(`ladder override ${o.name}/${o.action}: expected one option, found ${opts.length}`);
+  else Object.assign(opts[0], o.set);
+}
 
 /* ------------------------------------------------------------------ milestones, facts, hazards */
 
@@ -146,6 +152,30 @@ const LEGIT_MS: Record<string, string> = {
 const GROUP_OF: Record<string, string> = { 金征服: 'rebel-conquest', 弑君的计划: 'rebel-conquest', 革命的计划: 'rebel-revolution', 誓言之证: 'rebel-oath', 火龙头颅: 'dragon' };
 const display = (who: string) => (who === '流浪剑客' ? '希尔希纳（流浪剑客）' : who);
 
+const sameCond = (a: Cond, b: Cond) => JSON.stringify(a) === JSON.stringify(b);
+const opposite = (a: Cond, b: Cond) =>
+  'char' in a && 'char' in b && 'is' in a && 'is' in b && a.char === b.char && [a.is, b.is].sort().join() === 'alive,dead';
+const say = (c: Cond) => ('char' in c && 'tag' in c ? `${c.char}是${c.tag}` : describe(c, names));
+
+/**
+ * Rules are matched top to bottom, so a row is only reached when the conditional rows above it (same seats, same
+ * lean) do not apply: 征服之末 needs the protagonist not to be 邪恶化身, 终点的笑声 needs 善名 below 30, and so on.
+ */
+function complements(rule: FruitRule) {
+  const mine = rule.when ?? [];
+  const out = [];
+  for (const p of fruit.rules.slice(0, fruit.rules.indexOf(rule))) {
+    if (p.sultan !== rule.sultan || p.vizier !== rule.vizier || p.lean !== rule.lean || p.legit.join() !== rule.legit.join()) continue;
+    if (!p.when && !p.promote) continue;
+    if ((p.when ?? []).some((c) => mine.some((m) => opposite(c, m)))) continue;
+    const rest = (p.when ?? []).filter((c) => !mine.some((m) => sameCond(c, m)));
+    const text = rest.map(say).join('，且');
+    if (p.promote?.length) out.push(avoid(`${text ? text + '时' : ''}在阶梯晋升${p.promote.map(display).join('、')}（会改走「${p.ending}」）`));
+    else if (rest.length) out.push(avoid(`${text}（会改走「${p.ending}」）`, rest.length > 1 ? all(...rest) : rest[0]));
+  }
+  return out;
+}
+
 function ruleVariant(rule: FruitRule): VariantDef {
   const dragonHead = rule.legit.includes('火龙头颅');
   const legitCond = rule.legit.length > 1 ? any(...rule.legit.map(legit)) : legit(rule.legit[0]);
@@ -163,6 +193,7 @@ function ruleVariant(rule: FruitRule): VariantDef {
   const avoids = [];
   if (rule.sultan === '主角') avoids.push(avoid('信仰位不要放入百科全书目录（会改走「尽在书中」）'));
   if (dragonHead) avoids.push(avoid('龙的最期选了「与龙进行交易」', M('屠龙.与龙交易')));
+  avoids.push(...complements(rule));
   const tips: string[] = [];
   if (rule.note) tips.push(rule.note);
   if (rule.vizier === '其他') tips.push('「其他角色」指奈费勒、梅姬、芮尔、阿里木以外的追随者。');
@@ -176,7 +207,8 @@ function ruleVariant(rule: FruitRule): VariantDef {
     steps: dragonHead ? DRAGON_CHAIN : [...legitSteps, ...REBEL_CHAIN],
     tips,
     sources: ['果实', '阶梯', '结局路线'],
-    fruit: { legit: rule.legit, sultan: rule.sultan, vizier: rule.vizier, lean: rule.lean === '*' ? null : rule.lean },
+    ...(rule.variant ? { wikiVariant: rule.variant } : {}),
+    fruit: { legit: rule.legit, sultan: rule.sultan, vizier: rule.vizier, lean: rule.lean === '*' ? null : rule.lean, ...(rule.promote ? { promote: rule.promote } : {}) },
   };
 }
 
@@ -194,10 +226,27 @@ for (const rule of fruit.rules) {
   if (!routeOfEnding.has(rule.ending)) routeOfEnding.set(rule.ending, rule.legit.includes('火龙头颅') ? '屠龙' : '造反');
 }
 
+for (const rule of fruit.rules) {
+  if (!rule.variant) continue;
+  const g = genEndings.find((x) => x.name === rule.ending);
+  const tier = g?.variants.find((w) => w.label === rule.variant)?.tier;
+  if (g && tier && tier !== g.tier) rule.tier = tier;
+}
+
 const endings: Ending[] = [];
 for (const g of genEndings) {
   const def = authored.get(g.name);
   if (!def) warn.push(`no authored data for ending ${g.name}`);
+  // a page that rates its 差分 apart (人之国: 大胜 with 芮尔, 小胜 with 阿里木) passes the rating on to the matching variant
+  const rated = new Map(g.variants.filter((w) => w.label && w.tier && w.tier !== g.tier).map((w) => [w.label as string, w.tier as Tier]));
+  const variants = (def?.variants ?? []).map((v) => {
+    const tier = v.wikiVariant ? rated.get(v.wikiVariant) : undefined;
+    if (v.wikiVariant && !g.variants.some((w) => w.label === v.wikiVariant)) problems.push(`ending ${g.name}: the wiki page has no ${v.wikiVariant}`);
+    return { ...toVariant(v), ...(tier ? { tier } : {}) };
+  });
+  for (const [label] of rated) {
+    if (!(def?.variants ?? []).some((v) => v.wikiVariant === label)) problems.push(`ending ${g.name}: ${label} has a tier of its own but no variant is tied to it`);
+  }
   endings.push({
     name: g.name,
     tier: g.tier,
@@ -205,7 +254,7 @@ for (const g of genEndings) {
     route: routeOfEnding.get(g.name) ?? '其他',
     ids: g.ids,
     wikiCond: g.variants,
-    variants: (def?.variants ?? []).map(toVariant),
+    variants,
   });
 }
 for (const name of authored.keys()) if (!genEndings.some((g) => g.name === name)) problems.push(`authored ending not on the wiki: ${name}`);
@@ -382,6 +431,7 @@ const TW_FIXES: [string, string][] = [
   ['大陸游歷', '大陸遊歷'], ['依拉昇金', '依拉升金'], ['“徵”', '“征”'], ['徵旗', '征旗'], ['臺', '台'], ['絃', '弦'],
   ['賽裡曼', '賽里曼'], ['克馬裡', '克馬里'],
   ['併入聖', '並入聖'], ['併成功', '並成功'], ['併不困難', '並不困難'], ['併成為', '並成為'], ['併為你', '並為你'], ['燬', '毀'],
+  ['譭', '毀'],
   ['喂她草', '餵她草'], ['喂獅子', '餵獅子'], ['剋制', '克制'], ['鏈條卷在', '鏈條捲在'], ['負所托', '負所託'], ['驚歎', '驚嘆'], ['療愈', '療癒'],
 ];
 const toTW = (s: string): string => TW_FIXES.reduce((acc, [a, b]) => (acc.includes(a) ? acc.split(a).join(b) : acc), openccTW(s));
@@ -477,9 +527,88 @@ for (const run of corpus) {
   }
 }
 const pairs = [...charMap.entries()].filter(([s, t]) => s !== t);
+
+/* ---- search folding ---------------------------------------------------------------------------
+ * A search must work whichever way the player writes a word: the Traditional text exactly as this
+ * site displays it, Simplified, or another regional form (臺/台, 裏/裡, 爲/為 …).  So the text and the
+ * query are both "folded": every character is replaced by one representative of all its written forms.
+ * Two characters share a representative when
+ *   1. this site's own conversion turns one into the other somewhere in the shipped text, or
+ *   2. OpenCC converts one into the other as a single character, in any direction and region.
+ * (1) makes "what you see is what you can search" hold by construction; tests/search.test.ts checks it.
+ */
+const parent = new Map<string, string>();
+const find = (c: string): string => {
+  let root = c;
+  while (parent.has(root) && parent.get(root) !== root) root = parent.get(root)!;
+  let cur = c;
+  while (parent.has(cur) && parent.get(cur) !== root) {
+    const next = parent.get(cur)!;
+    parent.set(cur, root);
+    cur = next;
+  }
+  return root;
+};
+const union = (a: string, b: string) => {
+  const ra = find(a);
+  const rb = find(b);
+  if (ra === rb) return;
+  // the smaller code point represents the class, so the table does not depend on visiting order
+  if (ra.codePointAt(0)! < rb.codePointAt(0)!) parent.set(rb, ra);
+  else parent.set(ra, rb);
+};
+const inCorpus = new Set<string>();
+for (const run of corpus) {
+  const a = [...run];
+  const b = [...toTW(run)];
+  for (const ch of a) inCorpus.add(ch);
+  if (a.length !== b.length) continue;
+  for (let i = 0; i < a.length; i++) {
+    inCorpus.add(b[i]);
+    if (a[i] !== b[i]) union(a[i], b[i]);
+  }
+}
+const variantConverters = (
+  [
+    ['t', 'cn'],
+    ['tw', 'cn'],
+    ['hk', 'cn'],
+    ['cn', 't'],
+    ['cn', 'tw'],
+    ['cn', 'hk'],
+  ] as const
+).map(([from, to]) => OpenCC.Converter({ from, to }));
+for (const [lo, hi] of [
+  [0x3400, 0x4dbf],
+  [0x4e00, 0x9fff],
+]) {
+  for (let cp = lo; cp <= hi; cp++) {
+    const ch = String.fromCodePoint(cp);
+    for (const conv of variantConverters) {
+      const out = conv(ch);
+      if (out !== ch && [...out].length === 1) union(ch, out);
+    }
+  }
+}
+const classes = new Map<string, string[]>();
+for (const ch of parent.keys()) {
+  const root = find(ch);
+  const list = classes.get(root);
+  if (list) list.push(ch);
+  else classes.set(root, [ch]);
+}
+let fold = '';
+let foldClasses = 0;
+for (const [root, members] of classes) {
+  const all = members.includes(root) ? members : [root, ...members];
+  if (!all.some((ch) => inCorpus.has(ch))) continue; // nothing in the shipped text is written with these
+  foldClasses++;
+  for (const ch of all) if (ch !== root) fold += ch + root;
+}
+
 fs.writeFileSync(
   path.join(outDir, 's2t.json'),
-  JSON.stringify({ chars: pairs.map(([s, t]) => s + t).join(''), phrases: Object.fromEntries(phrases) }),
+  JSON.stringify({ chars: pairs.map(([s, t]) => s + t).join(''), phrases: Object.fromEntries(phrases), fold }),
 );
 
 console.log(
@@ -487,6 +616,7 @@ console.log(
     `endings ${endings.length} (authored ${endings.filter((e) => e.variants.length).length}), milestones ${Object.keys(milestones).length}, hazards ${hazards.length}`,
     `characters ${core.chars.length}, items ${core.items.length}, shop-relevant ${shop.filter((s) => s.relevant).length}`,
     `s2t: ${pairs.length} characters, ${phrases.size} phrases (max ${maxPhrase}), ${unequal} unequal-length, ${mismatches} patched`,
+    `search folding: ${foldClasses} groups of characters, ${[...fold].length / 2} variants`,
     ...warn.map((w) => '  ! ' + w),
   ].join('\n'),
 );

@@ -5,23 +5,17 @@
  */
 import table from '../generated/s2t.json';
 
-const chars = new Map<string, string>();
-const back = new Map<string, string>();
-{
-  const s = table.chars;
-  for (let i = 0; i + 1 < s.length; i += 2) {
-    chars.set(s[i], s[i + 1]);
-    if (!back.has(s[i + 1])) back.set(s[i + 1], s[i]);
-  }
-}
+const pairsOf = (s: string) => {
+  const m = new Map<string, string>();
+  const cs = [...s];
+  for (let i = 0; i + 1 < cs.length; i += 2) m.set(cs[i], cs[i + 1]);
+  return m;
+};
+const chars = pairsOf(table.chars);
+const folds = pairsOf(table.fold);
 const phrases = new Map<string, string>(Object.entries(table.phrases as Record<string, string>));
 let maxPhrase = 1;
-for (const k of phrases.keys()) {
-  maxPhrase = Math.max(maxPhrase, k.length);
-  // phrase overrides may introduce traditional characters the plain map never produces
-  const v = phrases.get(k)!;
-  for (let i = 0; i < k.length && i < v.length; i++) if (k[i] !== v[i] && !back.has(v[i])) back.set(v[i], k[i]);
-}
+for (const k of phrases.keys()) maxPhrase = Math.max(maxPhrase, k.length);
 
 const memo = new Map<string, string>();
 
@@ -50,12 +44,11 @@ export function toTW(s: string): string {
   return out;
 }
 
-/** Traditional → Simplified, good enough to match what a player types against the Simplified data. */
-export function toCN(s: string): string {
-  let out = '';
-  for (const ch of s) out += back.get(ch) ?? ch;
-  return out;
-}
+/**
+ * One representative for every written form of a character: Simplified, the Traditional this site
+ * displays and other regional variants (台 臺 檯 颱) all give the same one.  Used by the search.
+ */
+export const foldChar = (ch: string): string => folds.get(ch) ?? ch;
 
 export type Lang = 'tw' | 'cn';
 export const translate = (lang: Lang, s: string) => (lang === 'tw' ? toTW(s) : s);

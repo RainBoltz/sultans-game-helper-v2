@@ -17,6 +17,8 @@ export interface FruitInput {
   picks: LadderPick[];
   /** which of the twin protagonists sat in 阶梯: false means the one placed in 果实 carries no ladder points */
   protagonistDidLadder: boolean;
+  /** 亘誓戒 worn by the sultan or the vizier (an entry of `fears`): its bonus counts without using the slot */
+  ring?: string | null;
 }
 
 export interface LeanLine {
@@ -38,6 +40,8 @@ export interface FruitResult {
   problems: string[];
   /** characters executed/promoted that end the game on the spot */
   shortCircuit: string | null;
+  /** characters executed in this 阶梯 whose absence decided a condition of 果实 */
+  goneFor: string[];
 }
 
 export const PROTAGONIST = '主角';
@@ -45,6 +49,41 @@ export const PROTAGONIST = '主角';
 export function ladderOptions(data: CoreData, name: string, action: 'promote' | 'execute'): LadderOption[] {
   const c = data.ladder.chars.find((x) => x.name === name || x.name.split('/').includes(name));
   return c ? c.options.filter((o) => o.action === action) : [];
+}
+
+export const LADDER_SEATS = 5;
+const RING_ITEMS = ['亘誓戒（革命）', '亘誓戒（星神）'];
+/** 赛里曼 can come back as 蒙面战士; the fruit conditions only know him as 赛里曼. */
+const SAME_PERSON: Record<string, string> = { 蒙面战士: '赛里曼' };
+
+/**
+ * The option a pick stands for.  流浪剑客's execution depends on the legitimacy alone (wiki 阶梯: 用誓言之证造反 →
+ * 死兆星), so that one is not left to the player.
+ */
+export function pickOption(data: CoreData, p: LadderPick, legit: Legitimacy): LadderOption | undefined {
+  const opts = ladderOptions(data, p.name, p.action);
+  if (opts.some((o) => o.ending === '死兆星')) return opts.find((o) => (o.ending === '死兆星') === (legit === '誓言之证')) ?? opts[0];
+  return opts[Math.min(p.variant, opts.length - 1)];
+}
+
+/** Whether the variant of a pick is decided by something the calculator already knows. */
+export function variantIsAutomatic(data: CoreData, name: string, action: 'promote' | 'execute'): boolean {
+  return ladderOptions(data, name, action).some((o) => o.ending === '死兆星');
+}
+
+/** Executed characters leave the game (撕卡／死亡): 果实 has to see them as gone. */
+function afterLadder(data: CoreData, state: GameState, input: FruitInput): { state: GameState; gone: string[] } {
+  const gone: string[] = [];
+  for (const p of input.picks) {
+    if (p.action !== 'execute') continue;
+    const o = pickOption(data, p, input.legit);
+    if (!o || !/撕卡|死亡/.test(o.effect)) continue;
+    for (const n of p.name.split('/')) gone.push(SAME_PERSON[n] ?? n);
+  }
+  if (!gone.length) return { state, gone };
+  const chars = { ...state.chars };
+  for (const n of gone) chars[n] = { status: 'dead', tags: chars[n]?.tags ?? [] };
+  return { state: { ...state, chars }, gone };
 }
 
 export function leanOf(diff: number): Lean {
@@ -68,6 +107,8 @@ function matches(rule: FruitRule, input: FruitInput, lean: Lean, ev: Evaluator, 
 /** Forward calculation of 阶梯 + 果实: which ending does this set of choices produce? */
 export function resolveFruit(data: CoreData, state: GameState, input: FruitInput): FruitResult {
   const ev = new Evaluator(data, state);
+  const after = afterLadder(data, state, input);
+  const evAfter = after.gone.length ? new Evaluator(data, after.state) : ev;
   const f = data.fruit;
   const lines: LeanLine[] = [];
   const problems: string[] = [];
@@ -80,10 +121,11 @@ export function resolveFruit(data: CoreData, state: GameState, input: FruitInput
     if (isTrue(ev.eval(r.test))) ladder.push({ source: `阶梯·${r.cond}`, reform: r.reform, tradition: r.tradition });
   }
   for (const p of input.picks) {
-    const opts = ladderOptions(data, p.name, p.action);
-    const o = opts[Math.min(p.variant, opts.length - 1)];
+    const o = pickOption(data, p, input.legit);
     if (!o) continue;
-    if (o.ending) shortCircuit = shortCircuit ?? o.ending;
+    // wiki 受国之垢: executing a protagonist who is 入圣 gives that ending instead of 罪己
+    const end = o.ending === '罪己' && isTrue(ev.eval({ char: PROTAGONIST, tag: '入圣' })) ? '受国之垢' : o.ending;
+    if (end) shortCircuit = shortCircuit ?? end;
     ladder.push({ source: `${p.action === 'promote' ? '晋升' : '处刑'}·${p.name}${o.when ? `（${o.when}）` : ''}`, reform: o.reform, tradition: o.tradition });
   }
   if (protagonistIn && input.protagonistDidLadder) lines.push(...ladder);
@@ -97,6 +139,8 @@ export function resolveFruit(data: CoreData, state: GameState, input: FruitInput
   if (faith) lines.push({ source: `信仰·${faith.name}`, reform: faith.reform, tradition: faith.tradition });
   const fear = input.fear ? f.fears.find((x) => x.item === input.fear) : null;
   if (fear) lines.push({ source: `${fear.name}`, reform: fear.reform, tradition: fear.tradition });
+  const ring = input.ring ? f.fears.find((x) => x.item === input.ring && RING_ITEMS.includes(x.item)) : null;
+  if (ring) lines.push({ source: `佩戴${ring.name}`, reform: ring.reform, tradition: ring.tradition });
 
   const reform = lines.reduce((a, l) => a + l.reform, 0);
   const tradition = lines.reduce((a, l) => a + l.tradition, 0);
@@ -122,20 +166,35 @@ export function resolveFruit(data: CoreData, state: GameState, input: FruitInput
   if (input.sultan !== PROTAGONIST && (fear?.forceBalance || input.faith === '百科全书目录'))
     problems.push('只有主角在苏丹位时，才能放入光明之眼、黑暗之眼或百科全书目录');
   if (!input.fear) problems.push('「让所有人都害怕你的东西」为必需槽位');
-
-  let ending: string | null = null;
-  let rule: FruitRule | null = null;
-  if (shortCircuit) ending = shortCircuit;
-  else if (!protagonistIn) ending = isTrue(ev.eval({ char: '梅姬', is: 'alive' })) ? '长夜将尽' : '无尽夜';
-  else if (input.faith === '百科全书目录' && input.sultan === PROTAGONIST) ending = '尽在书中';
-  else {
-    const named = new Set(
-      f.rules.filter((r) => r.legit.includes(input.legit) && r.sultan === input.sultan && !['*', '其他'].includes(r.vizier)).map((r) => r.vizier),
-    );
-    rule = f.rules.find((r) => matches(r, input, lean, ev, named)) ?? null;
-    ending = rule?.ending ?? null;
+  if (ring && input.fear && RING_ITEMS.includes(input.fear)) problems.push('亘誓戒只有一枚：戴在苏丹或宰相身上，就不能同时放进「让所有人都害怕你的东西」');
+  for (const action of ['promote', 'execute'] as const) {
+    const n = input.picks.filter((p) => p.action === action).length;
+    if (n > LADDER_SEATS) problems.push(`阶梯只有 ${LADDER_SEATS} 个${action === 'promote' ? '晋升' : '处刑'}位，现在选了 ${n} 个`);
   }
-  return { reform, tradition, diff, lean, forcedBalance, lines, ending, rule, problems, shortCircuit };
+  for (const p of input.picks) {
+    const c = data.ladder.chars.find((x) => x.name === p.name);
+    if (c?.unusable) problems.push(`${p.name}：维基注明在游戏内无法放入阶梯`);
+    if (p.action === 'execute' && p.name !== PROTAGONIST && (p.name === input.sultan || p.name === input.vizier)) problems.push(`${p.name} 已在阶梯被处刑，不能再担任苏丹或宰相`);
+  }
+
+  const named = new Set(
+    f.rules.filter((r) => r.legit.includes(input.legit) && r.sultan === input.sultan && !['*', '其他'].includes(r.vizier)).map((r) => r.vizier),
+  );
+  const conclude = (e: Evaluator): { ending: string | null; rule: FruitRule | null } => {
+    if (!protagonistIn) return { ending: isTrue(e.eval({ char: '梅姬', is: 'alive' })) ? '长夜将尽' : '无尽夜', rule: null };
+    if (input.faith === '百科全书目录' && input.sultan === PROTAGONIST) return { ending: '尽在书中', rule: null };
+    const hit = f.rules.find((r) => matches(r, input, lean, e, named)) ?? null;
+    return { ending: hit?.ending ?? null, rule: hit };
+  };
+  let ending: string | null = shortCircuit;
+  let rule: FruitRule | null = null;
+  let goneFor: string[] = [];
+  if (!shortCircuit) {
+    ({ ending, rule } = conclude(evAfter));
+    // only worth telling the player when the executions changed what 果实 concludes
+    if (after.gone.length && conclude(ev).ending !== ending) goneFor = [...new Set(after.gone)].filter((n) => ev.eval({ char: n, is: 'alive' }) !== 'never');
+  }
+  return { reform, tradition, diff, lean, forcedBalance, lines, ending, rule, problems, shortCircuit, goneFor };
 }
 
 /** Human-readable threshold description for a lean class. */
@@ -151,16 +210,18 @@ export function suggestPicks(
   target: Lean,
   candidates: string[],
   keep: string[] = [],
+  fixed: LadderPick[] = [],
 ): LadderPick[] {
-  const picks: LadderPick[] = [];
+  const picks: LadderPick[] = [...fixed];
   const result = () => resolveFruit(data, state, { ...base, picks });
   const want = (d: number) => (target === '改革' ? d > 2 : target === '传统' ? d < -2 : Math.abs(d) <= 2);
-  const usable = candidates.filter((c) => c !== base.sultan && c !== base.vizier && c !== PROTAGONIST);
+  const unusable = new Set(data.ladder.chars.filter((c) => c.unusable).map((c) => c.name));
+  const usable = candidates.filter((c) => c !== base.sultan && c !== base.vizier && c !== PROTAGONIST && !unusable.has(c));
   const score = (o: LadderOption) => o.reform - o.tradition;
   for (const action of ['promote', 'execute'] as const) {
     if (action === 'execute' && target === '平衡') break; // do not kill people just to fine-tune a balance
     let r = result();
-    while (!want(r.diff) && picks.filter((p) => p.action === action).length < 5) {
+    while (!want(r.diff) && picks.filter((p) => p.action === action).length < LADDER_SEATS) {
       const dir = target === '改革' ? 1 : target === '传统' ? -1 : r.diff > 0 ? -1 : 1;
       let best: { pick: LadderPick; gain: number } | null = null;
       for (const name of usable) {

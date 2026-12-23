@@ -1,4 +1,4 @@
-import { evalAll, type EndingResult, type VariantResult } from '../engine/endings';
+import { evalAll, tierOf, type EndingResult, type VariantResult } from '../engine/endings';
 import { cardsLeft, Evaluator, isTrue } from '../engine/logic';
 import { Planner, type Plan } from '../engine/planner';
 import { cardDeadline } from '../engine/state';
@@ -52,8 +52,8 @@ export function derive(state: GameState): Derived {
       reachable: open.length,
       ready: wins.filter((r) => r.status === 'ready').length,
       blocked: wins.length - open.length,
-      big: open.filter((r) => r.ending.tier === '大胜').length,
-      small: open.filter((r) => r.ending.tier === '小胜').length,
+      big: open.filter((r) => tierOf(r) === '大胜').length,
+      small: open.filter((r) => tierOf(r) === '小胜').length,
     },
     hazards: DATA.hazards.map((hazard) => ({ hazard, active: !!hazard.when && isTrue(ev.eval(hazard.when)) })),
     cards: cardsLeft(state),

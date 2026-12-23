@@ -93,6 +93,16 @@ export function RiteBody({ rite }: { rite: Rite }) {
           </span>
         </Row>
       )}
+      {rite.alt && rite.alt.length > 0 && (
+        <Row label="另有写法">
+          <span className="alt-note">{t('维基的这些页面也写了这个条目，内容与这里不完全相同，有出入时请两边对照：')}</span>
+          <span className="chips">
+            {rite.alt.map((p) => (
+              <WikiLink key={p} page={p + '#' + rite.title} className="chip chip-link">{t(p)}</WikiLink>
+            ))}
+          </span>
+        </Row>
+      )}
     </dl>
   );
 }

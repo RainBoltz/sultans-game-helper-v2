@@ -101,6 +101,9 @@ def parse_template(src):
     pos, named = [], {}
     for p in parts[1:]:
         m = re.match(r"\s*([^=\[\]{}<>\n]{1,40}?)\s*=(.*)$", p, flags=re.S)
+        if not m:
+            # 检定1（放入[[奢靡|…]]）=… : the qualifier after a parameter name may itself hold links
+            m = re.match(r"\s*([^\W\d_]{1,8}\d*\s*[（(][^=\n]{1,80}?[）)])\s*=(.*)$", p, flags=re.S)
         if m:
             named[m.group(1).strip()] = m.group(2).strip()
         else:
@@ -148,19 +151,21 @@ def strip_parser_functions(s):
     return "".join(out)
 
 
+# one template argument; a [[page|label]] link inside it does not end the argument
+_ARG = r"((?:\[\[[^\]]*\]\]|[^|{}])*)"
 _INLINE = [
     (re.compile(r"\{\{(?:页内链)\|([^|{}]*)\|([^|{}]*)\}\}"),
      lambda m, page: f"[[{page}#{m.group(1).strip() or m.group(2).strip()}|{m.group(2).strip()}]]"),
     (re.compile(r"\{\{(?:颜色链)\|([^|{}]*)\|([^|{}]*)(?:\|[^{}]*)?\}\}"),
      lambda m, page: f"[[{m.group(1).strip()}|{m.group(2).strip()}]]" if m.group(1).strip() else f"[[{m.group(2).strip()}]]"),
-    (re.compile(r"\{\{(?:标注|黑幕)\|([^|{}]*)(?:\|[^{}]*)?\}\}"), lambda m, page: m.group(1)),
+    (re.compile(r"\{\{(?:标注|黑幕)\|" + _ARG + r"(?:\|[^{}]*)?\}\}"), lambda m, page: m.group(1)),
     (re.compile(r"\{\{(?:颜色|font)\|[^|{}]*\|([^{}]*)\}\}"), lambda m, page: m.group(1)),
     (re.compile(r"\{\{苏丹卡\|([^|{}]*)\|([^|{}]*)\}\}"), lambda m, page: f"〔{m.group(2).strip()}·{m.group(1).strip()}〕"),
     (re.compile(r"\{\{苏丹卡\|([^|{}]*)\}\}"), lambda m, page: f"〔{m.group(1).strip()}〕"),
     (re.compile(r"\{\{正当性\|([^|{}]*)\}\}"), lambda m, page: m.group(1)),
     (re.compile(r"\{\{另见\|([^{}]*)\}\}"), lambda m, page: "另见：" + "、".join(f"[[{x.strip()}]]" for x in m.group(1).split("|") if x.strip())),
     (re.compile(r"\{\{(?:ID|id)\|([^|{}]*)\}\}"), lambda m, page: m.group(1)),
-    (re.compile(r"\{\{属性\|([^|{}]*)(?:\|[^{}]*)?\}\}"), lambda m, page: m.group(1)),
+    (re.compile(r"\{\{属性\|" + _ARG + r"(?:\|[^{}]*)?\}\}"), lambda m, page: m.group(1)),
     (re.compile(r"\{\{卡牌\|([^|{}]*)(?:\|[^{}]*)?\}\}"), lambda m, page: f"[[{m.group(1).strip()}]]"),
     (re.compile(r"\{\{(?:角色卡|物品卡)\|([^|{}]*)(?:\|[^{}]*)?\}\}"), lambda m, page: f"[[{m.group(1).strip()}]]"),
 ]
@@ -199,6 +204,7 @@ def to_rich(text, page=""):
     s = re.sub(r"\[https?://\S+\s+([^\]]*)\]", r"\1", s)
     s = s.replace("'''", "").replace("''", "")
     s = s.replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+    s = re.sub(r"(?m)^[ \t]*[:;*#]+[ \t]*", "", s)   # list and indent markers: every item is on its own line anyway
     s = re.sub(r"[ \t\u3000]+\n", "\n", s)
     s = re.sub(r"\n[ \t]+", "\n", s)
     s = re.sub(r"\n{2,}", "\n", s)

@@ -1,8 +1,11 @@
-# Builds the static site and publishes it to GitHub Pages.
-# Manual only: enable Pages first (Settings → Pages → Source: GitHub Actions), then run it from the Actions tab.
+# Tests and builds the static site, then publishes it to GitHub Pages.
+# Runs on every push to main (a merged pull request included) and by hand from the Actions tab.
+# Pages has to be set up once: Settings → Pages → Source: GitHub Actions.
 name: Deploy to GitHub Pages
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -10,9 +13,10 @@ permissions:
   pages: write
   id-token: write
 
+# One deployment at a time; a run that has started is left to finish.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -38,4 +42,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
