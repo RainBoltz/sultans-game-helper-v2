@@ -1,7 +1,7 @@
 import { setupProgress, useDerived } from '../app/derive';
 import { href, navigate } from '../app/router';
 import { ensureDeck, setSettings } from '../app/store';
-import { Icon, Link, useT } from '../ui/common';
+import { Icon, Link, Names, useT } from '../ui/common';
 import { BasicsEditor, DeckEditor, PeopleEditor, ProgressEditor, ShopEditor, StatsEditor } from '../ui/editors';
 
 const STEPS = [
@@ -29,7 +29,7 @@ export function Setup({ step }: { step: string }) {
       <header className="page-head">
         <p className="eyebrow">{t('快速设定')} · {index + 1} / {STEPS.length}</p>
         <h1>{t(cur.title)}</h1>
-        <p className="lead">{t(cur.lead)}</p>
+        <p className="lead"><Names text={cur.lead} /></p>
       </header>
       <nav className="wizard-nav" aria-label={t('设定步骤')}>
         {STEPS.map((s, i) => (

@@ -200,6 +200,54 @@ export interface SultanSolutions {
   [type: string]: { intro: string; ranks: Record<string, string[]> };
 }
 
+export type CardKind = 'char' | 'gear' | 'thing' | 'sultan' | 'ruler';
+
+/** One picture as the preview draws it: a figure on the plate of its rarity. */
+export interface CardLook {
+  /** file in public/cards */
+  art: string;
+  /** 1 石, 2 铜, 3 银, 4 金 */
+  rare: number;
+  /** decides the plate and the frame: people and equipment share theirs, 苏丹 himself (ruler) has a frame of his own */
+  kind: CardKind;
+  /** what tells this look apart: 宰相, 囚犯, 金 …; for a group the name of the card */
+  label?: string;
+  /** the name on the card is written in gold */
+  gold?: boolean;
+}
+
+export interface CardFace extends CardLook {
+  name: string;
+  /** the card's own second line: 你的妻子, 消耗品 … */
+  title?: string;
+  /** the wiki has a page for it */
+  page?: string;
+  /** every rarity the card comes in with this same picture, when there is more than one */
+  rares?: number[];
+  /** other pictures the same card takes on in the course of a game */
+  looks?: CardLook[];
+  /** a wording for several cards: `looks` are its members, shown side by side */
+  group?: boolean;
+}
+
+/** Everything needed to find card names in running text and to show their pictures (see src/engine/names.ts). */
+export interface CardLexicon {
+  /** cards that have a picture and are named somewhere on the site */
+  faces: Record<string, CardFace>;
+  /** names that mean the card wherever they stand */
+  auto: string[];
+  /** names that mean the card only when something is done with it (放入理性) */
+  careful: string[];
+  /** other wordings -> card */
+  aliases: Record<string, string>;
+  /** wiki pages that belong to a card but are called something else -> card (for links only) */
+  pages: Record<string, string>;
+  /** phrases that contain a name without meaning the card */
+  skip: string[];
+  /** names that are previewed but not marked in the text */
+  quiet: string[];
+}
+
 export interface CoreData {
   meta: { source: string; latestRevision: string; builtAt: string; counts: Record<string, number> };
   routes: RouteInfo[];
@@ -219,6 +267,7 @@ export interface CoreData {
   /** 神与人: which side each character adds to, per divine legitimacy ('人' = 人性, '神' = 神性) */
   godhood: { legitimacies: string[]; chars: { name: string; v: string[] }[] };
   sultan: { solutions: SultanSolutions; ranks: SultanRank[]; types: SultanType[] };
+  lexicon: CardLexicon;
 }
 
 /* ------------------------------------------------------------------ player state */

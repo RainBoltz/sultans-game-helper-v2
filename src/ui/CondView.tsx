@@ -7,7 +7,7 @@ import { describe } from '../engine/describe';
 import { isTrue, type Truth } from '../engine/logic';
 import { patch, setCharStatus, setFact, setItem, setMilestone, setOpening, setStat, toggleCharTag } from '../engine/state';
 import type { CharStatus, Cond, GameState, Legitimacy, Opening, Requirement } from '../engine/types';
-import { Check, Icon, Link, Segmented, Stepper, TruthMark, useT } from './common';
+import { Check, Icon, Link, Names, Segmented, Stepper, TruthMark, useT } from './common';
 
 const isGroup = (c: Cond) => 'all' in c || 'any' in c || 'count' in c || 'not' in c;
 
@@ -201,7 +201,7 @@ function CondNode({ cond }: { cond: Cond }) {
     <li className={'cond-leaf truth-' + truth}>
       <TruthMark truth={truth} />
       <span className="cond-text">
-        {t(describe(cond, DATA))}
+        <Names text={describe(cond, DATA)} />
         {note && <small>{note}</small>}
       </span>
       {!('not' in cond) && (
@@ -226,7 +226,7 @@ export function RequirementRow({ req, truth }: { req: Requirement; truth: Truth 
         <TruthMark truth={truth} plan={plan && !cond} />
         <span className="req-label">
           {plan && <em>{t('届时选择')}</em>}
-          {t(req.label)}
+          <Names text={req.label} />
           {truth === 'never' && <b className="req-flag">{t('这一局已经做不到')}</b>}
         </span>
         {cond && !nested && (

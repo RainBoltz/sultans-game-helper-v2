@@ -5,7 +5,7 @@ import { href, navigate } from '../app/router';
 import { toggleCollected, togglePinned, useApp } from '../app/store';
 import type { VariantResult } from '../engine/endings';
 import { RequirementRow } from '../ui/CondView';
-import { Empty, Fold, Icon, Link, Panel, Rich, StatusPill, TierBadge, WikiLink, useT } from '../ui/common';
+import { Empty, Fold, Icon, Link, Names, Panel, Rich, StatusPill, TierBadge, WikiLink, useT } from '../ui/common';
 import { StepList } from '../ui/StepList';
 import { setFruitPrefill } from './FruitPage';
 
@@ -21,7 +21,7 @@ function Avoids({ v, failure }: { v: VariantResult; failure: boolean }) {
             <li key={i} className={a.truth === 'yes' ? 'safe' : 'idle'}>
               <Icon name={a.truth === 'yes' ? 'check' : 'lock'} />
               <span>
-                {t(a.rule.label)}
+                <Names text={a.rule.label} />
                 {a.truth === 'yes' && <b className="req-flag good">{t('已经发生')}</b>}
               </span>
             </li>
@@ -37,7 +37,7 @@ function Avoids({ v, failure }: { v: VariantResult; failure: boolean }) {
           <li key={i} className={a.truth === 'yes' ? 'broken' : a.truth === 'now' ? 'warn' : ''}>
             <Icon name={a.truth === 'yes' ? 'x' : 'alert'} />
             <span>
-              {t(a.rule.label)}
+              <Names text={a.rule.label} />
               {a.truth === 'yes' && <b className="req-flag">{t('已经发生，无法挽回')}</b>}
               {a.truth === 'now' && <b className="req-flag warn">{t('目前踩到了，还能挽回')}</b>}
             </span>
@@ -105,7 +105,7 @@ export function EndingDetail({ slug }: { slug: string }) {
           {result.variants.map((x) => (
             <button key={x.index} type="button" role="tab" aria-selected={x.index === v.index} className={'variant-tab st-' + x.status + (x.index === v.index ? ' on' : '')} onClick={() => setPicked(x.index)}>
               <i className="dot" />
-              {t(x.variant.label ?? `走法 ${x.index + 1}`)}
+              <span><Names text={x.variant.label ?? `走法 ${x.index + 1}`} /></span>
             </button>
           ))}
         </div>
@@ -120,10 +120,10 @@ export function EndingDetail({ slug }: { slug: string }) {
             <b>{t(failure ? '这一局不会再发生这个结局' : result.variants.length > 1 ? '这个走法这一局已经走不到' : '这一局已经走不到这个结局')}</b>
             <ul>
               {v.blockers.map((b, i) => (
-                <li key={i}>{t(b)}</li>
+                <li key={i}><Names text={b} /></li>
               ))}
             </ul>
-            {others.length > 0 && <p>{t(failure ? '不过它还可能这样发生：' : '不过另一种走法还可行：')}{others.map((o) => t(o.variant.label ?? '')).join('、')}</p>}
+            {others.length > 0 && <p>{t(failure ? '不过它还可能这样发生：' : '不过另一种走法还可行：')}<Names text={others.map((o) => o.variant.label ?? '').join('、')} /></p>}
             <p className="hint">{t('如果是状态填错了，直接在下面的条件旁边改回来。')}</p>
           </div>
         </div>
@@ -135,7 +135,7 @@ export function EndingDetail({ slug }: { slug: string }) {
             <b>{t('目前踩到了要避免的事')}</b>
             <ul>
               {v.warnings.map((b, i) => (
-                <li key={i}>{t(b)}</li>
+                <li key={i}><Names text={b} /></li>
               ))}
             </ul>
           </div>
@@ -214,7 +214,7 @@ export function EndingDetail({ slug }: { slug: string }) {
             <ul className="wikicond">
               {ending.wikiCond.map((w, i) => (
                 <li key={i}>
-                  {w.label && <b>{t(w.label + (ending.wikiCond.some((x) => x.tier) ? `（${w.tier ?? ending.tier}）` : ''))}</b>}
+                  {w.label && <b><Names text={w.label + (ending.wikiCond.some((x) => x.tier) ? `（${w.tier ?? ending.tier}）` : '')} /></b>}
                   <Rich text={w.cond} />
                 </li>
               ))}

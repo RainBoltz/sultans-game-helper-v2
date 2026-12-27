@@ -6,7 +6,7 @@ import { describe } from '../engine/describe';
 import type { PlanStep, StepState } from '../engine/planner';
 import type { Milestone } from '../engine/types';
 import { CondTree, tickMilestone } from './CondView';
-import { Check, Icon, Link, Rich, WikiLink, useT } from './common';
+import { Check, Icon, Link, Names, Rich, WikiLink, useT } from './common';
 import { RiteList } from './RiteCard';
 
 export const STEP_LABEL: Record<StepState, string> = { done: '已完成', available: '现在可做', waiting: '等前置', lost: '已失效' };
@@ -42,7 +42,7 @@ export function StepDetail({ ms, showRoute }: { ms: Milestone; showRoute?: boole
           <Icon name="lock" />
           <span>
             {t('一旦发生就不能再做：')}
-            {t(describe(ms.closedBy, DATA))}
+            <Names text={describe(ms.closedBy, DATA)} />
           </span>
         </p>
       )}
@@ -77,7 +77,7 @@ export function StepItem({ step, defaultOpen, showRoute }: { step: PlanStep; def
           onChange={(v) => tickMilestone(ms.id, v)}
         />
         <button type="button" className="step-title" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <span>{t(ms.title)}</span>
+          <span><Names text={ms.title} title /></span>
           {step.optional && <span className="chip">{t('可选')}</span>}
         </button>
         <span className={'step-state state-' + step.state}>{t(STEP_LABEL[step.state])}</span>

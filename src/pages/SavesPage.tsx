@@ -4,7 +4,7 @@ import { derive } from '../app/derive';
 import { href, navigate } from '../app/router';
 import { createSave, deleteSave, exportSave, importSave, notify, renameSave, resetAll, setSettings, switchSave, useApp, useStorageOk } from '../app/store';
 import type { Lang } from '../app/i18n';
-import { ConfirmButton, Icon, Panel, Segmented, WikiLink, useT } from '../ui/common';
+import { ConfirmButton, Icon, Names, Panel, Segmented, WikiLink, useT } from '../ui/common';
 
 // where the wiki disagrees with itself, and which side this site takes
 const CAVEATS = [
@@ -167,14 +167,14 @@ export function SavesPage() {
         <p>
           {t('非官方的玩家工具。资料整理自')}
           <WikiLink page="首页">{t('苏丹的游戏 BWIKI')}</WikiLink>
-          {t(`（最后更新 ${DATA.meta.latestRevision.slice(0, 10)}，本站于 ${DATA.meta.builtAt} 建置），内容版权属于维基编者与游戏开发商。`)}
+          {t(`（最后更新 ${DATA.meta.latestRevision.slice(0, 10)}，本站于 ${DATA.meta.builtAt} 建置）。维基文字的版权属于各位编者；卡牌图片取自维基，版权属于游戏开发商双头龙工作室。依照维基的说明，这些内容只供展示和帮助玩家理解，不得商用。`)}
         </p>
         <p>{t('结局的可达性是依照维基记载的条件推算的；没有填的资料一律往「还来得及」估，所以它只会少报已无缘，不会多报。')}</p>
         <p>{t('本站的内容都与维基原文核对过，但没有在游戏里逐一实测：维基没写或写错的地方，这里也会跟着错。遇到出入时请以游戏的实际表现为准。')}</p>
         <h3 className="sub">{t('维基自己说法不一的地方')}</h3>
         <ul className="tips">
           {CAVEATS.map((c, i) => (
-            <li key={i}>{t(c)}</li>
+            <li key={i}><Names text={c} /></li>
           ))}
         </ul>
       </Panel>

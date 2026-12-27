@@ -2,6 +2,7 @@
   "name": "sultans-game-helper",
   "private": true,
   "version": "0.1.0",
+  "homepage": "https://rainboltz.github.io/sultans-game-helper-v2/",
   "type": "module",
   "scripts": {
     "data": "vite-node scripts/build-data.ts",
@@ -12,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "wiki:fetch": "python3 scripts/wiki/fetch.py",
     "wiki:parse": "python3 -I scripts/wiki/build_generated.py",
+    "wiki:images": "python3 -I scripts/wiki/fetch_images.py",
     "wiki:check": "python3 -I scripts/wiki/crosscheck.py"
   },
   "dependencies": {
