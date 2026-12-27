@@ -1,7 +1,8 @@
 /**
  * Folds the built site into one HTML file: dist/offline.html.
  * It opens straight from disk (double-click) with no server, which the normal build cannot do because
- * browsers refuse module scripts and fetch() on file:// pages.  Only the web font still needs a network.
+ * browsers refuse module scripts and fetch() on file:// pages.  Only the web font and the pictures of the cards
+ * (21 MB, taken from the published site: `homepage` in package.json) still need a network.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,6 +22,10 @@ html = html.replace(/<script type="module"[^>]*src="\.\/(assets\/[^"]+\.js)"[^>]
   return `<script type="module">${read(file).replace(/<\/script/gi, '<\\/script')}</script>`;
 });
 if (inlined !== 2) throw new Error('build-single: expected one stylesheet and one script in dist/index.html');
+
+const { homepage } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../package.json'), 'utf8')) as { homepage: string };
+html = html.replace('</title>', () => `</title>\n    <meta name="card-pictures" content="${homepage}cards/" />`);
+if (!html.includes('name="card-pictures"')) throw new Error('build-single: no <title> to put the address of the pictures after');
 
 const data = ['rites', 'cards']
   .map((name) => `<script type="application/json" id="inline-${name}">${read(`data/${name}.json`).replace(/</g, '\\u003c')}</script>`)

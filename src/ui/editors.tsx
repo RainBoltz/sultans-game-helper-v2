@@ -1,3 +1,4 @@
+import { cardOf } from '../app/cards';
 import { DATA, MS_BY_ROUTE } from '../app/data';
 import { useDerived } from '../app/derive';
 import { ensureDeck, setShopItem, update, useGame } from '../app/store';
@@ -6,7 +7,7 @@ import { SULTAN_RANKS, SULTAN_TYPES } from '../engine/logic';
 import { cardDeadline, defaultDeck, patch, setCardCount, setFact, setItem, setStat, STAT_NAMES, toggleCharTag } from '../engine/state';
 import type { Difficulty, SultanRank, SultanType } from '../engine/types';
 import { CharStatusControl, OpeningControl, tickMilestone } from './CondView';
-import { Check, Fold, Rich, Segmented, Stepper, useT } from './common';
+import { CardName, CardPeek, Check, Fold, Names, Rich, Segmented, Stepper, useT } from './common';
 import { STEP_LABEL } from './StepList';
 
 export function BasicsEditor() {
@@ -27,7 +28,7 @@ export function BasicsEditor() {
       <div className="field">
         <span className="field-label">{t('开场的初始追随者')}</span>
         <OpeningControl small={false} />
-        <small>{t('保守得到铁头、快脚、小圆三名奴隶，激进得到贵族法拉杰；两组人不会出现在同一局。')}</small>
+        <small><Names text="保守得到铁头、快脚、小圆三名奴隶，激进得到贵族法拉杰；两组人不会出现在同一局。" /></small>
       </div>
       <div className="field">
         <label className="field-label" htmlFor="f-day">{t('现在是第几天')}</label>
@@ -73,11 +74,14 @@ export function ShopEditor() {
       <ul className="shop-list">
         {items.map((i) => (
           <li key={i.name} className={s.shop[i.name] ? 'on' : ''}>
-            <Check checked={!!s.shop[i.name]} onChange={(v) => setShopItem(i.name, v ? true : s.shopConfirmed ? false : null)}>
-              <b>{t(i.name)}</b>
-              {i.price != null && <span className="price">{i.price}</span>}
-            </Check>
-            <span className="shop-why">{t(i.why)}</span>
+            <span className="item-line">
+              <Check checked={!!s.shop[i.name]} onChange={(v) => setShopItem(i.name, v ? true : s.shopConfirmed ? false : null)}>
+                <b><Names text={i.name} title /></b>
+                {i.price != null && <span className="price">{i.price}</span>}
+              </Check>
+              {cardOf(i.name) && <CardPeek name={i.name} />}
+            </span>
+            <span className="shop-why"><Names text={i.why} /></span>
           </li>
         ))}
       </ul>
@@ -103,7 +107,7 @@ export function DeckStrip({ compact }: { compact?: boolean }) {
     <div className={'deck' + (compact ? ' deck-compact' : '') + (s.deck ? '' : ' deck-assumed')} role="img" aria-label={t('苏丹卡牌盒')}>
       {SULTAN_TYPES.map((type) => (
         <div className="deck-row" key={type}>
-          <span className={'deck-type type-' + type}>{t(type)}</span>
+          <span className={'deck-type type-' + type} data-card={type} title="">{t(type)}</span>
           {SULTAN_RANKS.map((rank) => {
             const n = deck.left[type][rank];
             return (
@@ -148,7 +152,7 @@ export function DeckEditor() {
         <tbody>
           {SULTAN_TYPES.map((type) => (
             <tr key={type}>
-              <th className={'deck-type type-' + type}>{t(type)}</th>
+              <th className={'deck-type type-' + type}><CardName name={type} /></th>
               {SULTAN_RANKS.map((rank) => (
                 <td key={rank}>
                   <Stepper value={deck.left[type][rank]} max={9} label={t(`${RANK_NAME[rank]}${type}卡`)} onChange={(v) => set(type, rank, v)} />
@@ -174,13 +178,13 @@ export function PeopleEditor() {
   return (
     <div>
       <p className="hint">{t('只列出会影响结局判定的角色。没有特别标记的角色一律当作还活着、之后还能入队。')}</p>
-      <ul className="people">
+      <ul className="people" data-names="list">
         {PEOPLE.map((c) => {
           const cur = s.chars[c.name];
           const dead = cur?.status === 'dead';
           return (
             <li key={c.name} className={dead ? 'dead' : cur?.status === 'follower' ? 'in' : ''}>
-              <span className="person-name">{t(c.name)}</span>
+              <span className="person-name"><CardName name={c.name} /></span>
               <CharStatusControl name={c.name} />
               <span className="person-tags">
                 {c.tags.map((tag) => (
@@ -211,13 +215,16 @@ export function ItemsEditor() {
   const { ev } = useDerived();
   return (
     <div>
-      <ul className="item-list">
+      <ul className="item-list" data-names="list">
         {DATA.items.map((i) => (
           <li key={i.name}>
-            <Check checked={!!s.items[i.name]} onChange={(v) => update((x) => setItem(x, i.name, v))}>
-              {t(i.name)}
-            </Check>
-            {ITEM_HINT[i.name] && <small>{t(ITEM_HINT[i.name])}</small>}
+            <span className="item-line">
+              <Check checked={!!s.items[i.name]} onChange={(v) => update((x) => setItem(x, i.name, v))}>
+                <span><CardName name={i.name} /></span>
+              </Check>
+              <CardPeek name={i.name} />
+            </span>
+            {ITEM_HINT[i.name] && <small><Names text={ITEM_HINT[i.name]} /></small>}
           </li>
         ))}
       </ul>
@@ -226,7 +233,7 @@ export function ItemsEditor() {
         {Object.values(DATA.facts).map((f) => (
           <li key={f.id}>
             <Check checked={ev.fact(f.id) === 'yes'} onChange={(v) => update((x) => setFact(x, f.id, v))}>
-              {t(f.label)}
+              <span><Names text={f.label} /></span>
             </Check>
           </li>
         ))}
@@ -254,7 +261,7 @@ export function ProgressEditor({ only }: { only?: string }) {
               return (
                 <li key={m.id} className={'ms ms-' + st}>
                   <Check checked={isDone} disabled={st === 'lost'} onChange={(v) => tickMilestone(m.id, v)}>
-                    <span className="ms-title">{t(m.title)}</span>
+                    <span className="ms-title"><Names text={m.title} title /></span>
                     {m.optional && <span className="chip">{t('可选')}</span>}
                   </Check>
                   <span className={'step-state state-' + st}>{t(STEP_LABEL[st])}</span>

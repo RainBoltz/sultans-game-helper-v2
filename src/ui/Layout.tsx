@@ -3,6 +3,7 @@ import { DATA } from '../app/data';
 import { isVictory, useDerived, type Derived } from '../app/derive';
 import { href, type Route } from '../app/router';
 import { dismissToast, setSettings, undo, useApp, useSettings, useStorageOk, useToast } from '../app/store';
+import { CardPreview } from './CardPreview';
 import { EndingLink, Icon, Link, WikiLink, useT } from './common';
 
 const NAV = [
@@ -219,6 +220,7 @@ export function Layout({ route, children }: { route: Route; children: ReactNode 
           </div>
         )}
       </div>
+      <CardPreview page={`${route.name}-${route.arg}`} />
     </div>
   );
 }

@@ -69,6 +69,8 @@ export interface GameCard {
   title?: string;
   rare?: number;
   tags?: Record<string, number>;
+  /** its picture, a file in public/cards */
+  art?: string;
 }
 export interface Encyclopedia {
   rites: Rite[];
@@ -77,6 +79,10 @@ export interface Encyclopedia {
 }
 
 let pending: Promise<Encyclopedia> | null = null;
+let cardsById: Map<number, GameCard> | null = null;
+/** A card of the encyclopedia by its number, once the encyclopedia has been loaded. */
+export const loadedCard = (id: number): GameCard | undefined => cardsById?.get(id);
+
 export function loadEncyclopedia(): Promise<Encyclopedia> {
   if (!pending) {
     const base = import.meta.env.BASE_URL;
@@ -89,7 +95,10 @@ export function loadEncyclopedia(): Promise<Encyclopedia> {
       return (await res.json()) as T;
     };
     pending = Promise.all([get<Rite[]>('rites.json'), get<GameCard[]>('cards.json')])
-      .then(([rites, cards]) => ({ rites, cards, byKey: new Map(rites.map((r) => [r.key, r])) }))
+      .then(([rites, cards]) => {
+        cardsById = new Map(cards.map((c) => [c.id, c]));
+        return { rites, cards, byKey: new Map(rites.map((r) => [r.key, r])) };
+      })
       .catch((err) => {
         pending = null; // allow a retry
         throw err;

@@ -3,7 +3,7 @@ import { displayStatus, isVictory, useDerived } from '../app/derive';
 import { href } from '../app/router';
 import { tiersOf } from '../engine/endings';
 import type { PlanStep } from '../engine/planner';
-import { Empty, Icon, Link, Panel, Rich, StatusPill, TierBadges, WikiLink, useT } from '../ui/common';
+import { Empty, Icon, Link, Names, Panel, Rich, StatusPill, TierBadges, WikiLink, useT } from '../ui/common';
 import { StepList } from '../ui/StepList';
 
 export function RoutesPage() {
@@ -27,7 +27,7 @@ export function RoutesPage() {
               <Link to={href('route', ROUTE_SLUG[r.id])} className="route-row">
                 <span className="route-row-main">
                   <b>{t(r.title)}</b>
-                  <span>{t(r.summary)}</span>
+                  <span><Names text={r.summary} /></span>
                 </span>
                 <span className="route-row-meta">
                   {list.length > 0 && <span>{t(`步骤 ${done}／${list.length}`)}</span>}
@@ -73,7 +73,7 @@ export function RouteDetail({ slug }: { slug: string }) {
       </p>
       <header className="page-head">
         <h1>{t(route.title)}</h1>
-        <p className="lead">{t(route.summary)}</p>
+        <p className="lead"><Names text={route.summary} /></p>
       </header>
       <div className="ending-grid">
         <div className="ending-main">
@@ -114,7 +114,7 @@ export function RouteDetail({ slug }: { slug: string }) {
                   <li key={hazard.id} className={'hazard' + (active ? ' active' : '')}>
                     <div className="hazard-head">
                       <Icon name="alert" />
-                      <b>{t(hazard.title)}</b>
+                      <b><Names text={hazard.title} title /></b>
                     </div>
                     <p><Rich text={hazard.trigger} /></p>
                     <p className="hazard-bad"><Rich text={hazard.consequence} /></p>

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { DATA, useEncyclopedia, type Encyclopedia, type GameCard, type Rite } from '../app/data';
+import { cardOfEntry } from '../app/cards';
+import { DATA, useEncyclopedia, wikiUrl, type Encyclopedia, type GameCard, type Rite } from '../app/data';
 import { href } from '../app/router';
 import { queryTerms, riteSnippet, searchCards, searchRites, type RiteHit, type Term } from '../app/search';
 import { Icon, Link, Panel, Segmented, WikiLink, useT } from '../ui/common';
@@ -61,10 +62,16 @@ const RARE = ['', '岩石', '青铜', '白银', '黄金'];
 function CardRow({ c }: { c: GameCard }) {
   const t = useT();
   const tags = Object.entries(c.tags ?? {});
+  const card = cardOfEntry(c);
   return (
     <li className="wiki-card">
       <span className="kind kind-card">{t(c.type === 'char' ? '角色' : c.type === 'sudan' ? '苏丹卡' : '物品')}</span>
-      <WikiLink page={c.name}>{t(c.name)}</WikiLink>
+      <span className="wiki-card-name">
+        {card ? <span className="card-ref" data-card={card}>{t(c.name)}</span> : t(c.name)}
+        <a href={wikiUrl(c.name)} target="_blank" rel="noreferrer noopener" className="wikilink" aria-label={t('维基：') + t(c.name)}>
+          <Icon name="external" />
+        </a>
+      </span>
       {c.title && c.title !== c.name ? <span className="card-title">{t(c.title)}</span> : null}
       {c.rare ? <span className="muted">{t(RARE[c.rare] ?? '')}</span> : null}
       <span className="wiki-tags">
@@ -181,7 +188,7 @@ export function WikiPage({ slug }: { slug: string }) {
             </p>
           )}
           {found.cards.length > 0 && (
-            <ul className="wiki-cards">
+            <ul className="wiki-cards" data-names="list">
               {found.cards.map((c) => (
                 <CardRow key={c.id} c={c} />
               ))}

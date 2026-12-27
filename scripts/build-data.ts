@@ -7,12 +7,16 @@
  *   public/data/rites.json    encyclopedia of rites / events (lazy-loaded)
  *   public/data/cards.json    card database (lazy-loaded)
  *
+ * The pictures of the cards (public/cards) come from `npm run wiki:images`; the lexicon in core.json says which words of
+ * the text they belong to.
+ *
  * Run with `npm run data`.  Fails loudly when a route file references something that does not exist.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as OpenCC from 'opencc-js';
+import { cardNames } from '../data/curated/cardnames';
 import { fruit, ladderOverrides } from '../data/curated/fruit';
 import { groups } from '../data/curated/groups';
 import { shopEffects } from '../data/curated/shop';
@@ -27,7 +31,8 @@ import misc from '../data/routes/misc';
 import rebellion from '../data/routes/rebellion';
 import { describe, leaves } from '../src/engine/describe';
 import { leanRange } from '../src/engine/fruit';
-import type { Cond, CoreData, Ending, EndingVariant, FruitRule, Hazard, Milestone, Requirement, Tier } from '../src/engine/types';
+import { cardKind } from '../src/engine/names';
+import type { CardFace, CardLexicon, CardLook, Cond, CoreData, Ending, EndingVariant, FruitRule, Hazard, Milestone, Requirement, Tier } from '../src/engine/types';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const GEN = path.join(ROOT, 'data/generated');
@@ -64,6 +69,8 @@ const genShop = read<{ name: string; kind: string; target: string; price: number
 const genSolutions = read<CoreData['sultan']['solutions']>('sultan_solutions.json');
 const genMeta = read<{ source: string; latestRevision: string; counts: Record<string, number> }>('meta.json');
 const genGodhood = read<CoreData['godhood']>('godhood.json');
+/** looks: [label, rarity, picture, name on the card] */
+const genArt = read<{ art: Record<string, string>; looks: Record<string, [string, number, string, string][]> }>('card_art.json');
 const redirects = read<Record<string, string>>('redirects.json');
 const wikiTitles = new Set(read<string[]>('titles.json'));
 const pageExists = (title: string) => wikiTitles.has(title) || title in redirects;
@@ -373,8 +380,17 @@ const shop = genShop.map((s) => ({ ...s, relevant: !!shopEffects[s.name], why: s
 
 /* ------------------------------------------------------------------ output */
 
+const srcDir = path.join(ROOT, 'src');
+const sourceText = (dir: string): string[] =>
+  fs.readdirSync(dir, { withFileTypes: true }).flatMap((ent) => {
+    const p = path.join(dir, ent.name);
+    if (ent.isDirectory()) return ent.name === 'generated' ? [] : sourceText(p);
+    return /\.(tsx?|css)$/.test(ent.name) ? [fs.readFileSync(p, 'utf8')] : [];
+  });
+const uiText = [...sourceText(srcDir), fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')];
+
 const tagsOf = (name: string) => Object.keys(genCards.find((c) => c.type === 'char' && c.name === name)?.tags ?? {});
-const core: CoreData = {
+const parts: Omit<CoreData, 'lexicon'> = {
   meta: {
     source: genMeta.source,
     latestRevision: genMeta.latestRevision,
@@ -398,6 +414,90 @@ const core: CoreData = {
   godhood: genGodhood,
   sultan: { solutions: genSolutions, ranks: ['金', '银', '铜', '石'], types: ['纵欲', '奢靡', '征服', '杀戮'] },
 };
+const core: CoreData = { ...parts, lexicon: buildLexicon([JSON.stringify(parts), JSON.stringify(genRites), ...uiText].join('\n')) };
+
+/** Which cards the shipped text names, and the pictures to show for them. */
+function buildLexicon(text: string): CardLexicon {
+  const RARITY = ['', '石', '铜', '银', '金'];
+  const pictures = new Set(fs.readdirSync(path.join(ROOT, 'public/cards')).map((f) => f.replace(/\.webp$/, '')));
+  const needPicture = (art: string, who: string) => {
+    if (!pictures.has(art)) problems.push(`${who}: public/cards/${art}.webp is missing (npm run wiki:images)`);
+  };
+  /** 战士（男） → 男战士, 双胞胎（教领） → 教领, 铜品级B → 铜 */
+  const label = (tab: string) => tab.replace(/^双胞胎（(.+)）$/, '$1').replace(/^(.+)（(男|女)）$/, '$2$1').replace(/品[级质][A-Z]?$/, '');
+
+  const byName = new Map<string, GenCard[]>();
+  for (const c of [...genCards].sort((a, b) => a.id - b.id)) {
+    if (c.title === '未启用' || !genArt.art[c.id] || c.name === '？') continue; // cut from the game, nothing to show, or no name
+    byName.set(c.name, [...(byName.get(c.name) ?? []), c]);
+  }
+  const faceOf = (name: string): CardFace | undefined => {
+    const same = byName.get(name);
+    if (!same) return undefined;
+    const main = same[0];
+    const kind = cardKind(main.type, main.tags);
+    const face: CardFace = { name, art: genArt.art[main.id], rare: main.rare ?? 4, kind };
+    if (main.title && main.title !== name) face.title = main.title;
+    if (main.tags && '金色文字' in main.tags) face.gold = true;
+    if (pageExists(name)) face.page = name;
+    if (kind === 'sultan') return { ...face, rare: 4 }; // one picture on four plates
+    const rares = [...new Set(same.filter((c) => genArt.art[c.id] === face.art).map((c) => c.rare ?? 4))].sort();
+    if (rares.length > 1) face.rares = rares;
+    const looks: CardLook[] = [];
+    const seen = new Set([face.art]);
+    const add = (tab: string, rare: number, art: string) => {
+      if (seen.has(art)) return;
+      seen.add(art);
+      looks.push({ art, rare, kind, label: label(tab) });
+    };
+    for (const c of same) {
+      add(RARITY[c.rare ?? 4], c.rare ?? 4, genArt.art[c.id]);
+      for (const [tab, rare, art] of genArt.looks[c.id] ?? []) add(tab, rare, art);
+    }
+    for (const [tab, rare, art] of genArt.looks[cardNames.more[name]] ?? []) add(tab, rare, art);
+    if (looks.length) face.looks = looks;
+    return face;
+  };
+
+  const faces: Record<string, CardFace> = {};
+  const put = (key: string, face: CardFace) => {
+    for (const x of [face, ...(face.looks ?? [])]) needPicture(x.art, key);
+    faces[key] = face;
+  };
+  const wanted = new Set([...Object.values(cardNames.aliases), ...Object.values(cardNames.pages)]);
+  for (const name of byName.keys()) if (wanted.has(name) || text.includes(name)) put(name, faceOf(name)!);
+  for (const [name, id] of Object.entries(cardNames.more)) if (!faces[name] || !genArt.looks[id]) problems.push(`cardnames: more looks for ${name}: nothing under ${id}`);
+  for (const [key, x] of Object.entries(cardNames.looks)) {
+    const base = faceOf(x.card);
+    const look = base?.looks?.find((l) => l.label === x.look);
+    if (!base || !look) {
+      problems.push(`cardnames: ${key}: ${x.card} has no look ${x.look}`);
+      continue;
+    }
+    const rest: CardLook = { art: base.art, rare: base.rare, kind: base.kind, label: x.rest };
+    put(key, { ...base, name: x.name ?? key, art: look.art, rare: look.rare, looks: [rest, ...base.looks!.filter((l) => l !== look)] });
+  }
+  for (const [key, g] of Object.entries(cardNames.groups)) {
+    const members = g.cards.map((n) => faceOf(n)).filter((f): f is CardFace => !!f);
+    if (members.length !== g.cards.length) problems.push(`cardnames: group ${key} lists a card without a picture`);
+    const looks = members.map(({ art, rare, kind, gold, name }): CardLook => ({ art, rare, kind, label: name, ...(gold ? { gold } : {}) }));
+    put(key, { ...looks[0], name: key, page: g.page, group: true, looks, label: undefined });
+  }
+
+  const listed = (names: string[], what: string) =>
+    names.filter((n) => {
+      if (!faces[n] && !cardNames.aliases[n]) problems.push(`cardnames: ${what} ${n} is not a card with a picture that the text mentions`);
+      return !!faces[n];
+    });
+  for (const [word, card] of Object.entries({ ...cardNames.aliases, ...cardNames.pages })) if (!faces[card]) problems.push(`cardnames: ${word} → ${card}: no such card`);
+  const special = new Set([...cardNames.generic, ...cardNames.careful, ...Object.keys(cardNames.aliases)]);
+  const auto = [...listed(cardNames.short, 'short name'), ...Object.keys(faces).filter((n) => n.length > 2 && !special.has(n))];
+  if (faces['苏丹']) auto.push('苏丹');
+  else problems.push('cardnames: 苏丹 has no picture');
+  const careful = listed(cardNames.careful, 'careful name');
+  listed(cardNames.quiet, 'quiet name');
+  return { faces, auto, careful, aliases: cardNames.aliases, pages: cardNames.pages, skip: cardNames.skip, quiet: cardNames.quiet };
+}
 
 if (problems.length) {
   console.error(problems.map((p) => '  ✗ ' + p).join('\n'));
@@ -410,7 +510,10 @@ fs.mkdirSync(outDir, { recursive: true });
 fs.mkdirSync(pubDir, { recursive: true });
 fs.writeFileSync(path.join(outDir, 'core.json'), JSON.stringify(core));
 fs.writeFileSync(path.join(pubDir, 'rites.json'), JSON.stringify(genRites));
-fs.writeFileSync(path.join(pubDir, 'cards.json'), JSON.stringify(genCards));
+fs.writeFileSync(
+  path.join(pubDir, 'cards.json'),
+  JSON.stringify(genCards.map((c) => ({ ...c, ...(genArt.art[c.id] ? { art: genArt.art[c.id] } : {}) }))),
+);
 
 /* ------------------------------------------------------------------ Simplified → Traditional table */
 
@@ -452,17 +555,7 @@ const walk = (v: unknown) => {
 walk(core);
 walk(genRites);
 walk(genCards);
-const srcDir = path.join(ROOT, 'src');
-const scan = (dir: string) => {
-  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-    const p = path.join(dir, ent.name);
-    if (ent.isDirectory()) {
-      if (ent.name !== 'generated') scan(p);
-    } else if (/\.(tsx?|css)$/.test(ent.name)) addText(fs.readFileSync(p, 'utf8'));
-  }
-};
-scan(srcDir);
-addText(fs.existsSync(path.join(ROOT, 'index.html')) ? fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8') : '');
+uiText.forEach(addText);
 
 const charMap = new Map<string, string>();
 for (const run of corpus) for (const ch of run) if (!charMap.has(ch)) charMap.set(ch, toTW(ch));
@@ -617,6 +710,7 @@ console.log(
     `characters ${core.chars.length}, items ${core.items.length}, shop-relevant ${shop.filter((s) => s.relevant).length}`,
     `s2t: ${pairs.length} characters, ${phrases.size} phrases (max ${maxPhrase}), ${unequal} unequal-length, ${mismatches} patched`,
     `search folding: ${foldClasses} groups of characters, ${[...fold].length / 2} variants`,
+    `card names: ${Object.keys(core.lexicon.faces).length} with a picture, ${core.lexicon.auto.length} found in running text (${Math.round(JSON.stringify(core.lexicon).length / 1024)} KB)`,
     ...warn.map((w) => '  ! ' + w),
   ].join('\n'),
 );

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useEncyclopedia, type Rite } from '../app/data';
 import { href } from '../app/router';
-import { EndingLink, Icon, Link, Rich, WikiLink, useT } from './common';
+import { EndingLink, Icon, Link, Names, Rich, WikiLink, useT } from './common';
 
 export const riteSlug = (r: Rite, index: number) => (r.id != null ? String(r.id) : 'x' + index);
 
@@ -44,7 +44,7 @@ export function RiteBody({ rite }: { rite: Rite }) {
                   {s.n}
                 </span>
                 <Rich text={s.v} />
-                {s.d && s.d !== s.v && <small>{t(s.d)}</small>}
+                {s.d && s.d !== s.v && <small><Names text={s.d} /></small>}
               </li>
             ))}
           </ul>

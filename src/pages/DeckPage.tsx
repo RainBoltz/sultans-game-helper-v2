@@ -5,7 +5,7 @@ import { update } from '../app/store';
 import { SULTAN_RANKS, SULTAN_TYPES } from '../engine/logic';
 import { cardDeadline, defaultDeck } from '../engine/state';
 import type { SultanRank, SultanType } from '../engine/types';
-import { Icon, Panel, Rich, Segmented, Stepper, WikiLink, useT } from '../ui/common';
+import { Icon, Names, Panel, Rich, Segmented, Stepper, WikiLink, useT } from '../ui/common';
 import { DeckEditor, RANK_CLASS, RANK_NAME } from '../ui/editors';
 
 function Hand() {
@@ -41,7 +41,7 @@ function Hand() {
               <span className={'pip ' + RANK_CLASS[h.rank as SultanRank]}>
                 <i>{t(h.rank)}</i>
               </span>
-              <span>{t(`${RANK_NAME[h.rank as SultanRank]}${h.type}卡`)}</span>
+              <span><Names text={`${RANK_NAME[h.rank as SultanRank]}${h.type}卡`} /></span>
               <b>{h.left == null ? '' : h.left < 0 ? t('期限已过') : t(`还有 ${h.left} 天`)}</b>
               <button type="button" className="btn btn-mini btn-primary" onClick={() => remove(h.index, true)}>{t('折断了')}</button>
               <button type="button" className="btn btn-mini" onClick={() => remove(h.index, false)}>{t('移除')}</button>
@@ -84,7 +84,7 @@ function Solutions() {
               <span className={'pip ' + RANK_CLASS[rank]}>
                 <i>{t(rank)}</i>
               </span>
-              {t(`${RANK_NAME[rank]}${type}卡`)}
+              <span><Names text={`${RANK_NAME[rank]}${type}卡`} /></span>
               <span className="count">{t(have === 0 ? '牌盒里已经没有' : `还有 ${have} 张`)}</span>
             </h3>
             {list.length === 0 ? (

@@ -6,7 +6,7 @@ import { href } from '../app/router';
 import { togglePinned, useApp } from '../app/store';
 import { tiersOf, type EndingResult } from '../engine/endings';
 import type { Ending, EndingGroup, Tier } from '../engine/types';
-import { Icon, Link, Segmented, StatusPill, TierBadges, useT } from '../ui/common';
+import { Icon, Link, Names, Segmented, StatusPill, TierBadges, useT } from '../ui/common';
 
 type StatusFilter = 'all' | 'live' | 'ready' | 'blocked';
 type TierFilter = 'all' | '大胜' | '小胜' | '失败';
@@ -32,22 +32,22 @@ function EndingCard({ r, d, collected }: { r: EndingResult; d: Derived; collecte
           {status === 'blocked' ? (
             <>
               <Icon name="x" />
-              {t(v.blockers[0] ?? '')}
+              <Names text={v.blockers[0] ?? ''} />
               {r.variants.length > 1 && t(`（${r.variants.length} 种走法都不行）`)}
             </>
           ) : v.variant.fruit ? (
             <span className="ecard-fruit">
-              <span className="muted">{t(v.variant.fruit.legit.join('／'))}</span>
+              <span className="muted"><Names text={v.variant.fruit.legit.join('／')} /></span>
               <span>
                 <em>{t('苏丹')}</em>
-                {t(v.variant.fruit.sultan)}
+                <Names text={v.variant.fruit.sultan} />
                 <em>{t('宰相')}</em>
-                {t(v.variant.fruit.vizier === '*' ? '任意' : v.variant.fruit.vizier)}
+                <Names text={v.variant.fruit.vizier === '*' ? '任意' : v.variant.fruit.vizier} />
               </span>
               {v.variant.fruit.lean && <b className={'lean-' + v.variant.fruit.lean}>{t(v.variant.fruit.lean)}</b>}
             </span>
           ) : (
-            t(v.variant.how)
+            <Names text={v.variant.how} />
           )}
         </span>
         {collected && <span className="ecard-collected"><Icon name="check" />{t('已收集')}</span>}
@@ -70,7 +70,7 @@ function Group({ group, list, d, collected }: { group: EndingGroup; list: Ending
         <span className="count">{t(`${live}／${list.length} ${list.every((r) => r.ending.tier === '失败') ? '可能发生' : '可达成'}`)}</span>
         {group.gate && <span className={'chip' + (gateOff ? ' chip-bad' : '')}><Icon name="lock" />{t(`需要「${group.gate}」`)}</span>}
       </header>
-      <p className="egroup-blurb">{t(group.blurb)}</p>
+      <p className="egroup-blurb"><Names text={group.blurb} /></p>
       <ul className="ecards">
         {list.map((r) => (
           <EndingCard key={r.ending.name} r={r} d={d} collected={!!collected[r.ending.name]} />

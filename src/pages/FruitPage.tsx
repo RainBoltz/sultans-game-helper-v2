@@ -5,7 +5,7 @@ import { nameMatches, queryTerms } from '../app/search';
 import { isTrue } from '../engine/logic';
 import { LADDER_SEATS, ladderOptions, leanRange, pickOption, resolveFruit, suggestPicks, variantIsAutomatic, type FruitInput, type LadderPick } from '../engine/fruit';
 import type { LadderOption, Lean, Legitimacy } from '../engine/types';
-import { EndingLink, Icon, Panel, Segmented, TierBadge, useT } from '../ui/common';
+import { CardName, CardPeek, EndingLink, Icon, Names, Panel, Segmented, TierBadge, useT } from '../ui/common';
 import { ENDING_BY_NAME } from '../app/data';
 
 interface Target {
@@ -136,7 +136,7 @@ export function FruitPage() {
         <div className="fruit-form">
           <Panel title={t('果实：谁坐上王座')}>
             <div className="field">
-              <span className="field-label">{t('正当性')}</span>
+              <span className="field-head"><span className="field-label">{t('正当性')}</span><CardPeek name={form.legit} /></span>
               <Segmented<Legitimacy> label="正当性" value={form.legit} options={f.legitimacies.map((l) => ({ value: l, label: l }))} onChange={(legit) => {
                 const okSultan = f.sultans.some((s) => s.id === form.sultan && s.legit.includes(legit));
                 set({ legit, sultan: okSultan ? form.sultan : '主角', vizier: legit === '火龙头颅' && !DRAGON_VIZIERS.includes(form.vizier) ? '哲巴尔' : form.vizier });
@@ -145,7 +145,7 @@ export function FruitPage() {
             </div>
             <div className="form-grid">
               <div className="field">
-                <label className="field-label" htmlFor="fr-sultan">{t('苏丹')}</label>
+                <span className="field-head"><label className="field-label" htmlFor="fr-sultan">{t('苏丹')}</label><CardPeek name={form.sultan} /></span>
                 <select id="fr-sultan" value={form.sultan} onChange={(e) => set({ sultan: e.target.value })}>
                   {sultans.map((s) => (
                     <option key={s.id} value={s.id} disabled={unavailable(s.cond)}>
@@ -154,10 +154,10 @@ export function FruitPage() {
                     </option>
                   ))}
                 </select>
-                <small>{t(f.sultans.find((s) => s.id === form.sultan)?.note ?? '')}</small>
+                <small><Names text={f.sultans.find((s) => s.id === form.sultan)?.note ?? ''} /></small>
               </div>
               <div className="field">
-                <label className="field-label" htmlFor="fr-vizier">{t('宰相')}</label>
+                <span className="field-head"><label className="field-label" htmlFor="fr-vizier">{t('宰相')}</label><CardPeek name={form.vizier} /></span>
                 <select id="fr-vizier" value={form.vizier} onChange={(e) => set({ vizier: e.target.value })}>
                   {viziers.map((v) => (
                     <option key={v.id} value={v.id} disabled={v.id === form.sultan || unavailable(v.cond)}>
@@ -166,10 +166,10 @@ export function FruitPage() {
                     </option>
                   ))}
                 </select>
-                <small>{t(f.viziers.find((v) => v.id === form.vizier)?.note ?? '')}</small>
+                <small><Names text={f.viziers.find((v) => v.id === form.vizier)?.note ?? ''} /></small>
               </div>
               <div className="field">
-                <label className="field-label" htmlFor="fr-faith">{t('信仰（可不放）')}</label>
+                <span className="field-head"><label className="field-label" htmlFor="fr-faith">{t('信仰（可不放）')}</label><CardPeek name={form.faith ?? ''} /></span>
                 <select id="fr-faith" value={form.faith ?? ''} onChange={(e) => set({ faith: e.target.value || null })}>
                   <option value="">{t('不放')}</option>
                   {f.faiths.map((x) => (
@@ -180,10 +180,10 @@ export function FruitPage() {
                     </option>
                   ))}
                 </select>
-                <small>{t(f.faiths.find((x) => x.item === form.faith)?.note ?? '')}</small>
+                <small><Names text={f.faiths.find((x) => x.item === form.faith)?.note ?? ''} /></small>
               </div>
               <div className="field">
-                <label className="field-label" htmlFor="fr-ring">{t('苏丹或宰相戴着亘誓戒')}</label>
+                <span className="field-head"><label className="field-label" htmlFor="fr-ring">{t('苏丹或宰相戴着亘誓戒')}</label><CardPeek name={form.ring ?? ''} /></span>
                 <select id="fr-ring" value={form.ring ?? ''} onChange={(e) => set({ ring: e.target.value || null })}>
                   <option value="">{t('没有')}</option>
                   {f.fears.filter((x) => RINGS.includes(x.item)).map((x) => (
@@ -194,10 +194,10 @@ export function FruitPage() {
                     </option>
                   ))}
                 </select>
-                <small>{t('戴着亘誓戒的角色坐上苏丹或宰相位时，戒指的加成照算，不占用下面的槽位。')}</small>
+                <small><Names text="戴着亘誓戒的角色坐上苏丹或宰相位时，戒指的加成照算，不占用下面的槽位。" /></small>
               </div>
               <div className="field">
-                <label className="field-label" htmlFor="fr-fear">{t('让所有人都害怕你的东西')}</label>
+                <span className="field-head"><label className="field-label" htmlFor="fr-fear">{t('让所有人都害怕你的东西')}</label><CardPeek name={form.fear ?? ''} /></span>
                 <select id="fr-fear" value={form.fear ?? ''} onChange={(e) => set({ fear: e.target.value || null })}>
                   <option value="">{t('（必须放一样）')}</option>
                   {f.fears.map((x) => (
@@ -209,12 +209,12 @@ export function FruitPage() {
                     </option>
                   ))}
                 </select>
-                <small>{t(f.fears.find((x) => x.item === form.fear)?.note ?? '')}</small>
+                <small><Names text={f.fears.find((x) => x.item === form.fear)?.note ?? ''} /></small>
               </div>
             </div>
             <label className="toggle">
               <input id="fr-twin" type="checkbox" checked={!form.protagonistDidLadder} onChange={(e) => set({ protagonistDidLadder: !e.target.checked })} />
-              <span>{t('果实里放的是双胞胎兄弟，不是做阶梯的那位主角（阶梯的分数不计）')}</span>
+              <span><Names text="果实里放的是双胞胎兄弟，不是做阶梯的那位主角（阶梯的分数不计）" /></span>
             </label>
           </Panel>
 
@@ -257,7 +257,7 @@ export function FruitPage() {
                 {t(terms.length ? '阶梯上没有名字包含这些字的角色。' : '没有可列出的角色。到「我的状态」把追随者标为在队，或勾选显示全部。')}
               </p>
             )}
-            <ul className="ladder">
+            <ul className="ladder" data-names="list">
               {chars.map((c) => {
                 const p = picked.get(c.name);
                 const opts = p ? ladderOptions(DATA, c.name, p.action) : [];
@@ -266,14 +266,14 @@ export function FruitPage() {
                 if (c.unusable && !p) {
                   return (
                     <li key={c.name} className="unusable">
-                      <span className="ladder-name">{t(c.name)}</span>
+                      <span className="ladder-name"><CardName name={c.name} /></span>
                       <span className="ladder-note">{t('维基注明：这位角色在游戏里放不进阶梯，所以不列入计算。')}</span>
                     </li>
                   );
                 }
                 return (
                   <li key={c.name} className={p ? 'picked' : ''}>
-                    <span className="ladder-name">{t(c.name)}</span>
+                    <span className="ladder-name"><CardName name={c.name} /></span>
                     <Segmented
                       small
                       label={c.name}
@@ -299,8 +299,8 @@ export function FruitPage() {
                           {o.reform > 0 && <i className="ref">{t('改革')}+{o.reform}</i>}
                           {o.tradition > 0 && <i className="trad">{t('传统')}+{o.tradition}</i>}
                           {o.reform === 0 && o.tradition === 0 && !o.ending && <i>{t('不影响倾向')}</i>}
-                          {variantIsAutomatic(DATA, c.name, p!.action) && o.when && <i className="muted">{t(`（${o.when}）`)}</i>}
-                          {o.note && <small className="ladder-note">{t(o.note)}</small>}
+                          {variantIsAutomatic(DATA, c.name, p!.action) && o.when && <i className="muted"><Names text={`（${o.when}）`} /></i>}
+                          {o.note && <small className="ladder-note"><Names text={o.note} /></small>}
                         </>
                       ) : (
                         <i className="muted">
@@ -340,12 +340,12 @@ export function FruitPage() {
                 <span className="muted">{t('这个组合在维基的结局表里没有对应的结局。')}</span>
               )}
             </div>
-            {result.rule?.note && <p className="hint">{t(result.rule.note)}</p>}
-            {result.goneFor.length > 0 && <p className="hint">{t(`${result.goneFor.join('、')}在阶梯被处刑，果实按已死亡计算。`)}</p>}
+            {result.rule?.note && <p className="hint"><Names text={result.rule.note} /></p>}
+            {result.goneFor.length > 0 && <p className="hint"><Names text={`${result.goneFor.join('、')}在阶梯被处刑，果实按已死亡计算。`} /></p>}
             {result.problems.length > 0 && (
               <ul className="problems">
                 {result.problems.map((p, i) => (
-                  <li key={i}><Icon name="alert" />{t(p)}</li>
+                  <li key={i}><Icon name="alert" /><span><Names text={p} /></span></li>
                 ))}
               </ul>
             )}
@@ -355,7 +355,7 @@ export function FruitPage() {
               <tbody>
                 {result.lines.map((l, i) => (
                   <tr key={i}>
-                    <td>{t(l.source)}</td>
+                    <td><Names text={l.source} /></td>
                     <td className="ref">{l.reform ? '+' + l.reform : ''}</td>
                     <td className="trad">{l.tradition ? '+' + l.tradition : ''}</td>
                   </tr>

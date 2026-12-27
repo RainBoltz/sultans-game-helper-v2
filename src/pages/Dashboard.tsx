@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { DATA, ENDING_BY_NAME, MS_BY_ROUTE, ROUTE_SLUG, endingSlug } from '../app/data';
 import { displayStatus, handDeadlines, isVictory, setupProgress, useDerived, type Derived } from '../app/derive';
 import { href } from '../app/router';
@@ -7,7 +8,7 @@ import { tiersOf, type EndingResult } from '../engine/endings';
 import { cardDeadline, patch } from '../engine/state';
 import type { Hazard } from '../engine/types';
 import { tickMilestone } from '../ui/CondView';
-import { Check, EndingLink, Fold, Icon, Link, Panel, Rich, StatusPill, TierBadges, useT } from '../ui/common';
+import { Check, EndingLink, Fold, Icon, Link, Names, Panel, Rich, StatusPill, TierBadges, useT } from '../ui/common';
 import { DeckStrip } from '../ui/editors';
 
 const STARTERS = ['无数次', '逃往遥远的绿洲', '征服者的奖赏', '幸福'];
@@ -97,7 +98,7 @@ function HazardItem({ hazard, active }: { hazard: Hazard; active: boolean }) {
     <li className={'hazard' + (active ? ' active' : '')}>
       <div className="hazard-head">
         <Icon name="alert" />
-        <b>{t(hazard.title)}</b>
+        <b><Names text={hazard.title} title /></b>
         {hazard.deadline && <span className="chip">{t(hazard.deadline)}</span>}
       </div>
       <p><Rich text={hazard.trigger} /></p>
@@ -127,7 +128,7 @@ function Hazards({ d }: { d: Derived }) {
           {hand.map((h) => (
             <li key={h.index} className={h.left != null && h.left <= 2 ? 'urgent' : ''}>
               <Icon name="clock" />
-              <span>{t(`手上的${h.rank}${h.type}卡`)}</span>
+              <span><Names text={`手上的${h.rank}${h.type}卡`} /></span>
               <b>{h.left == null ? t('没记抽到的日子') : h.left < 0 ? t('期限已过') : t(`还有 ${h.left} 天`)}</b>
               <Link to={href('deck')} className="inlink">{t('怎么折')}</Link>
             </li>
@@ -172,7 +173,7 @@ function Target({ r, d }: { r: EndingResult; d: Derived }) {
       {status === 'blocked' ? (
         <p className="blockers">
           <Icon name="x" />
-          {r.best.blockers.map((b) => t(b)).join('；')}
+          <span><Names text={r.best.blockers.join('；')} /></span>
         </p>
       ) : (
         <>
@@ -187,7 +188,7 @@ function Target({ r, d }: { r: EndingResult; d: Derived }) {
               {next.map((s) => (
                 <li key={s.id}>
                   <Check checked={false} onChange={() => tickMilestone(s.id, true)} label={t('标记完成')} />
-                  <span>{t(s.ms!.title)}</span>
+                  <span><Names text={s.ms!.title} title /></span>
                 </li>
               ))}
             </ul>
@@ -261,7 +262,12 @@ function RouteProgress({ d }: { d: Derived }) {
                   {next.length > 0 && done > 0 && (
                     <span className="route-next">
                       {t('下一步：')}
-                      {next.map((m) => t(m.title)).join('、')}
+                      {next.map((m, i) => (
+                        <Fragment key={m.id}>
+                          {i > 0 && '、'}
+                          <Names text={m.title} title />
+                        </Fragment>
+                      ))}
                     </span>
                   )}
                 </Link>

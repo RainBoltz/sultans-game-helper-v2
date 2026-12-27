@@ -1,4 +1,5 @@
 import { useCallback, useState, type MouseEvent, type ReactNode } from 'react';
+import { cardIn, cardOf, cardOfLink, findNames, isQuiet } from '../app/cards';
 import { ENDING_BY_NAME, endingSlug, wikiUrl } from '../app/data';
 import type { DisplayStatus } from '../app/derive';
 import { translate } from '../app/i18n';
@@ -48,9 +49,63 @@ export function WikiLink({ page, children, className }: { page: string; children
   );
 }
 
+/* ------------------------------------------------------------------ names of cards */
+
+/**
+ * Text with the cards it names marked: hovering or clicking such a name brings up its picture (see CardPreview).
+ * `title`: the text is the title of something, where an item's name is only part of the wording.
+ */
+export function markNames(text: string, t: (s: string) => string, title = false): ReactNode {
+  const hits = findNames(text, title);
+  if (!hits.length) return t(text);
+  // convert the passage as a whole, so that every word reads as it would without the marks
+  const full = t(text);
+  const cut = (a: number, b: number) => (full.length === text.length ? full.slice(a, b) : t(text.slice(a, b)));
+  const out: ReactNode[] = [];
+  let last = 0;
+  for (const h of hits) {
+    if (h.start > last) out.push(cut(last, h.start));
+    out.push(
+      <span key={h.start} className={'card-ref' + (isQuiet(text.slice(h.start, h.end)) ? ' quiet' : '')} data-card={h.card}>
+        {cut(h.start, h.end)}
+      </span>,
+    );
+    last = h.end;
+  }
+  if (last < text.length) out.push(cut(last, text.length));
+  return out;
+}
+
+/** Running text: every card it names has its preview. */
+export function Names({ text, title }: { text: string; title?: boolean }) {
+  return <>{markNames(text, useT(), title)}</>;
+}
+
+/** The name of a card on its own, as in a list: it has its preview even where running text would not count the word. */
+export function CardName({ name }: { name: string }) {
+  const t = useT();
+  const card = cardOf(name);
+  return card ? <span className="card-ref" data-card={card}>{t(name)}</span> : <Names text={name} />;
+}
+
+/** A small button that shows the picture, for names that already do something else when clicked. */
+export function CardPeek({ name }: { name: string }) {
+  const t = useT();
+  const card = cardIn(name);
+  if (!card) return null;
+  return (
+    <button type="button" className="card-peek" data-card={card} aria-label={t(`看图：${name}`)}>
+      <Icon name="picture" />
+    </button>
+  );
+}
+
 const LINK = /\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g;
 
-/** Wiki-flavoured text: `[[页面|显示]]` links and line breaks.  Ending names link inside the app. */
+/**
+ * Wiki-flavoured text: `[[页面|显示]]` links and line breaks.  Ending names link inside the app; the name of a card brings up
+ * its picture, and the way to the wiki is in the preview.
+ */
 export function Rich({ text, className }: { text: string; className?: string }) {
   const t = useT();
   const lines = text.split('\n');
@@ -62,16 +117,22 @@ export function Rich({ text, className }: { text: string; className?: string }) 
         let m: RegExpExecArray | null;
         LINK.lastIndex = 0;
         while ((m = LINK.exec(line))) {
-          if (m.index > last) parts.push(t(line.slice(last, m.index)));
+          if (m.index > last) parts.push(<Names key={'t' + last} text={line.slice(last, m.index)} />);
           const target = m[1].trim();
           const label = (m[2] ?? '').trim() || target.replace(/^[^#]*#/, '') || target;
           const page = target.split('#')[0];
+          const card = cardOfLink(target, label);
           if (ENDING_BY_NAME.has(page) && !target.includes('#')) parts.push(<EndingLink key={m.index} name={page}>{t(label)}</EndingLink>);
-          else if (!page) parts.push(t(label));
-          else parts.push(<a key={m.index} href={wikiUrl(target)} target="_blank" rel="noreferrer noopener" className="wikiref">{t(label)}</a>);
+          else if (!page) parts.push(<Names key={m.index} text={label} />);
+          else
+            parts.push(
+              <a key={m.index} href={wikiUrl(target)} target="_blank" rel="noreferrer noopener" className={card ? 'card-ref' : 'wikiref'} data-card={card ?? undefined}>
+                {card ? t(label) : <Names text={label} title />}
+              </a>,
+            );
           last = m.index + m[0].length;
         }
-        if (last < line.length) parts.push(t(line.slice(last)));
+        if (last < line.length) parts.push(<Names key={'t' + last} text={line.slice(last)} />);
         return (
           <span key={li}>
             {li > 0 && <br />}
@@ -109,6 +170,7 @@ const PATHS: Record<string, string> = {
   flag: 'M5 17V3M5 4h9l-1.500 3L14 10H5',
   lock: 'M6 9V6.500a4 4 0 018 0V9M5 9h10v8H5z',
   info: 'M10 9v5M10 6v.5M10 2.500a7.500 7.500 0 100 15 7.500 7.500 0 000-15z',
+  picture: 'M4 3h12a1 1 0 011 1v12a1 1 0 01-1 1H4a1 1 0 01-1-1V4a1 1 0 011-1zM3.500 14l4-4.500 3.500 4 2-2 3.500 3.500M12.500 7v.5',
 };
 
 export function Icon({ name, className }: { name: keyof typeof PATHS | string; className?: string }) {
